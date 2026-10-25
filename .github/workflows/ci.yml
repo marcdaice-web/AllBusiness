@@ -1,0 +1,54 @@
+# CI ALL BUSINESS — typecheck + suite d'intégration contre MySQL réel.
+# Les tests utilisent le MÊME schéma que la production (migrations + seeds officiels),
+# jamais de mock : un service MySQL 8 est monté pour l'exécution.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci_root_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      NODE_ENV: test
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3306'
+      DB_USER: root
+      DB_PASSWORD: ci_root_password
+      TEST_DB_NAME: all_business_test
+      OTP_CHANNEL: log
+      MAIL_CHANNEL: log
+      SMS_CHANNEL: log
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installation des dépendances (workspaces)
+        run: npm ci
+
+      - name: Typecheck (root + backend + frontend)
+        run: npm run typecheck
+
+      - name: Tests d'intégration (MySQL réel, migrations + seeds)
+        run: npx vitest run
