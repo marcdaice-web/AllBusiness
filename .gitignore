@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+*.log
+.env
+.env.local
+backend/.env
+frontend/.env
+database/storage/
+storage/
+.DS_Store

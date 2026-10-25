@@ -1,0 +1,68 @@
+-- Seed : permissions unitaires (§5.3 — action précise : consulter, créer, modifier, valider, exporter, annuler)
+INSERT IGNORE INTO permissions (code, description) VALUES
+-- demandes
+('request.create', 'Créer une demande de service'),
+('request.view_own', 'Consulter ses propres demandes'),
+('request.view_all', 'Consulter toutes les demandes'),
+('request.assign', 'Affecter une demande à un agent'),
+('request.update', 'Modifier l état d une prise en charge'),
+-- missions
+('mission.view_own', 'Consulter ses propres missions'),
+('mission.view_all', 'Consulter toutes les missions'),
+('mission.create_order', 'Créer un ordre de mission'),
+('mission.send_order', 'Envoyer un ordre de mission'),
+('mission.accept', 'Accepter une mission (prestataire)'),
+('mission.decline', 'Refuser une mission avec motif'),
+('mission.start', 'Signaler le démarrage'),
+('mission.evidence', 'Ajouter des preuves d exécution'),
+('mission.end', 'Signaler la fin de la prestation'),
+('mission.confirm', 'Confirmer l exécution (client)'),
+('mission.close', 'Clôturer une mission'),
+('mission.hold', 'Mettre une mission en attente'),
+('mission.cancel', 'Annuler une mission'),
+-- kyc
+('kyc.submit', 'Soumettre un dossier KYC'),
+('kyc.view_own', 'Consulter son dossier KYC'),
+('kyc.view_queue', 'Consulter la file des dossiers'),
+('kyc.review', 'Examiner et décider d un dossier KYC'),
+-- catalogue / prestataires
+('catalog.view', 'Consulter le catalogue'),
+('catalog.admin', 'Administrer secteurs et sous-secteurs'),
+('provider.view_own', 'Consulter son profil prestataire'),
+('provider.manage_own', 'Gérer son profil prestataire'),
+('provider.view_all', 'Consulter tous les profils prestataires'),
+-- paiements
+('payment.view_own', 'Consulter ses paiements'),
+('payment.view_all', 'Consulter tous les paiements'),
+('payment.register', 'Enregistrer un paiement'),
+('payment.confirm', 'Confirmer un paiement'),
+('payment.validate', 'Valider ou rejeter une opération sensible'),
+('payment.refund', 'Préparer un remboursement'),
+('payout.view_all', 'Consulter les reversements'),
+('payout.prepare', 'Préparer un reversement'),
+('payout.validate', 'Valider un reversement'),
+('commission.view', 'Consulter les commissions'),
+-- finance
+('finance.accounts', 'Consulter les comptes de trésorerie'),
+('finance.journal', 'Consulter le journal des écritures'),
+('finance.balances', 'Consulter les soldes'),
+('finance.transfer', 'Préparer dépôts et retraits'),
+('finance.reconcile', 'Effectuer un rapprochement'),
+-- reçus
+('receipt.view_own', 'Consulter ses reçus'),
+('receipt.view_all', 'Consulter tous les reçus'),
+('receipt.cancel', 'Annuler un reçu'),
+('receipt.verify', 'Vérifier publiquement une référence'),
+-- support / messagerie
+('message.participate', 'Répondre à une conversation accessible'),
+('ticket.create', 'Déposer une réclamation'),
+('ticket.handle', 'Traiter les réclamations'),
+-- pilotage
+('dashboard.operational', 'Tableau de bord opérationnel'),
+('dashboard.financial', 'Tableau de bord financier'),
+('export.run', 'Exporter les listes autorisées'),
+('settings.manage', 'Gérer les paramètres métier'),
+('users.manage', 'Créer et gérer les comptes internes'),
+('roles.assign', 'Attribuer les rôles'),
+('audit.view', 'Consulter les journaux d audit'),
+('notification.manage', 'Consulter et rejouer les notifications');

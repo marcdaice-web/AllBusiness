@@ -1,0 +1,131 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import fs from 'node:fs';
+import path from 'node:path';
+import { authenticate } from '../../common/middlewares/authenticate.middleware.js';
+import { requirePermission } from '../../common/middlewares/authorize.middleware.js';
+import { validate } from '../../common/middlewares/validate.middleware.js';
+import { upload } from '../../common/middlewares/upload.middleware.js';
+import { ok } from '../../common/http.js';
+import { AppError } from '../../common/errors/app-error.js';
+import { audit } from '../../common/utils/audit.js';
+import * as service from './kyc.service.js';
+
+const actor = (req: { auth?: { id: number; publicId: string; permissions: Set<string> } }): service.Actor => {
+  const a = req.auth;
+  if (!a) throw new Error('auth manquant');
+  return { id: a.id, publicId: a.publicId, permissions: a.permissions };
+};
+
+export const kycRouter = Router();
+
+const submitSchema = z.object({
+  accountType: z.enum(['individual', 'company', 'provider']).optional(),
+  documents: z
+    .array(z.object({ documentType: z.string().min(2).max(60) }))
+    .max(10)
+    .optional(),
+});
+
+/** POST /api/v1/kyc/submit — soumission d'un dossier (§6.2) */
+kycRouter.post('/submit', authenticate, requirePermission('kyc.submit'), validate(submitSchema), async (req, res) => {
+  ok(res, await service.submitCase(actor(req), req.body), undefined, 201);
+});
+
+/** GET /api/v1/kyc/me — statut de son dossier (§4.5, §4.2) */
+kycRouter.get('/me', authenticate, async (req, res) => {
+  ok(res, await service.getOwnCase(actor(req)));
+});
+
+/** GET /api/v1/kyc/queue — file des dossiers à examiner (§4.8) */
+kycRouter.get(
+  '/queue',
+  authenticate,
+  requirePermission('kyc.view_queue'),
+  validate(
+    z.object({
+      status: z.enum(['pending', 'in_review', 'awaiting_documents', 'approved', 'rejected']).optional(),
+      caseType: z.enum(['individual', 'company', 'provider']).optional(),
+      page: z.coerce.number().int().min(1).default(1),
+      pageSize: z.coerce.number().int().min(1).max(100).default(20),
+    }),
+    'query',
+  ),
+  async (req, res) => {
+    const filters = (req as unknown as { validatedQuery: { status?: string; caseType?: string; page: number; pageSize: number } })
+      .validatedQuery;
+    ok(res, await service.listQueue(filters));
+  },
+);
+
+/** GET /api/v1/kyc/cases/:publicId — détail + historique des versions (§4.8) */
+kycRouter.get('/cases/:publicId', authenticate, async (req, res) => {
+  ok(res, await service.getCaseDetail(actor(req), req.params.publicId));
+});
+
+const decideSchema = z.object({
+  decision: z.enum(['approved', 'rejected', 'awaiting_documents', 'in_review']),
+  reason: z.string().trim().max(500).optional(),
+});
+
+/** POST /api/v1/kyc/cases/:publicId/decision — accepter / refuser / demander pièces */
+kycRouter.post(
+  '/cases/:publicId/decision',
+  authenticate,
+  requirePermission('kyc.review'),
+  validate(decideSchema),
+  async (req, res) => {
+    const { decision, reason } = req.body;
+    ok(res, await service.decide(actor(req), req.params.publicId, decision, reason));
+  },
+);
+
+/** POST /api/v1/kyc/documents — téléversement vers le stockage privé (§6.5, §21.3) */
+kycRouter.post(
+  '/documents',
+  authenticate,
+  upload.single('file'),
+  async (req, res) => {
+    if (!req.file) throw AppError.validation('Aucun fichier reçu');
+    const purpose = String(req.body?.purpose ?? 'kyc');
+    if (!['kyc', 'payment_proof', 'mission_evidence'].includes(purpose)) {
+      throw AppError.validation('Destination de fichier non autorisée');
+    }
+    const filePublicId = await service.registerUploadedFile(req.auth!.id, purpose, req.file);
+    ok(res, { filePublicId }, undefined, 201);
+  },
+);
+
+/**
+ * GET /api/v1/kyc/files/:fileId — accès contrôlé aux documents (§6.5).
+ * La simple connaissance de l'identifiant ne suffit pas (§19.2).
+ */
+kycRouter.get('/files/:fileId', authenticate, async (req, res) => {
+  const auth = req.auth!;
+  const file = await service.getStoredFile(req.params.fileId);
+
+  const isOwner = file.ownerId === auth.id;
+  const allowed =
+    isOwner ||
+    auth.permissions.has('kyc.view_queue') ||
+    auth.permissions.has('audit.view');
+  // Un prestataire ne peut voir QUE ses propres pièces : kyc.view_queue reste requis
+  // pour les agents ; l'auditeur consulte sans modifier (§4.16).
+  if (!allowed) throw AppError.forbidden('Accès au document refusé');
+
+  const fullPath = path.resolve(process.cwd(), process.env.STORAGE_DIR ?? './storage', file.path);
+  if (!fs.existsSync(fullPath)) throw AppError.notFound('Fichier manquant sur le stockage privé');
+
+  // Chaque consultation sensible est journalisée (§4.8).
+  await audit({
+    actorId: auth.id,
+    actorLabel: auth.publicId,
+    action: 'kyc.document_accessed',
+    entityType: 'stored_file',
+    entityId: req.params.fileId,
+  });
+
+  res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(file.name)}"`);
+  res.setHeader('Cache-Control', 'no-store');
+  res.sendFile(fullPath);
+});
