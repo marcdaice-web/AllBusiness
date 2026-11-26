@@ -20,6 +20,7 @@ INSERT IGNORE INTO permissions (code, description) VALUES
 ('mission.close', 'Clôturer une mission'),
 ('mission.hold', 'Mettre une mission en attente'),
 ('mission.cancel', 'Annuler une mission'),
+('mission.manage_template', 'Renseigner et modifier le modèle d ordre de mission'),
 -- kyc
 ('kyc.submit', 'Soumettre un dossier KYC'),
 ('kyc.view_own', 'Consulter son dossier KYC'),
@@ -31,6 +32,18 @@ INSERT IGNORE INTO permissions (code, description) VALUES
 ('provider.view_own', 'Consulter son profil prestataire'),
 ('provider.manage_own', 'Gérer son profil prestataire'),
 ('provider.view_all', 'Consulter tous les profils prestataires'),
+('provider.search', 'Rechercher un prestataire dans l annuaire'),
+-- publications produits (vendeur)
+('product.manage_own', 'Publier et gérer ses produits'),
+('product.view_all', 'Consulter toutes les publications produits'),
+('product.review', 'Approuver ou rejeter les publications soumises à validation'),
+('sale.record', 'Enregistrer une vente issue de la mise en relation'),
+('sale.view_own', 'Consulter ses ventes et commissions'),
+('sale.view_all', 'Consulter toutes les ventes et commissions'),
+-- publicité / espace promotion (module du 03/11, « Réajustement et amélioration »)
+('ad.manage_own', 'Créer et suivre ses publicités'),
+('ad.view_all', 'Consulter toutes les demandes de publicité'),
+('ad.review', 'Approuver, publier ou rejeter une publicité'),
 -- paiements
 ('payment.view_own', 'Consulter ses paiements'),
 ('payment.view_all', 'Consulter tous les paiements'),
@@ -38,6 +51,7 @@ INSERT IGNORE INTO permissions (code, description) VALUES
 ('payment.confirm', 'Confirmer un paiement'),
 ('payment.validate', 'Valider ou rejeter une opération sensible'),
 ('payment.refund', 'Préparer un remboursement'),
+('payout.view_own', 'Consulter ses propres reversements'),
 ('payout.view_all', 'Consulter les reversements'),
 ('payout.prepare', 'Préparer un reversement'),
 ('payout.validate', 'Valider un reversement'),

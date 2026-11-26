@@ -4,6 +4,8 @@ export const listUsersQuerySchema = z.object({
   role: z.string().max(50).optional(),
   status: z.enum(['active', 'suspended', 'pending_verification']).optional(),
   search: z.string().max(120).optional(),
+  /** « internal » : comptes internes uniquement ; « all » : tous les comptes. */
+  scope: z.enum(['internal', 'all']).default('all'),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
@@ -29,7 +31,58 @@ export const assignRolesSchema = z.object({
   roles: z.array(z.string().max(50)).min(1).max(10),
 });
 
+/**
+ * Fiche utilisateur (§5.1) — le titulaire modifie ses propres informations :
+ * prénom, nom, raison sociale (comptes entreprise), téléphone et préférences (thème).
+ * Tous les champs sont facultatifs : on ne modifie que ce qui est envoyé.
+ */
+export const updateProfileSchema = z
+  .object({
+    firstName: z.string().trim().min(2).max(100).optional(),
+    lastName: z.string().trim().min(2).max(100).optional(),
+    businessName: z.string().trim().min(2).max(160).optional(),
+    phone: z
+      .string()
+      .trim()
+      .regex(/^\+?[0-9]{8,15}$/, 'Numéro de téléphone invalide (8 à 15 chiffres, format international)')
+      .optional(),
+    theme: z.enum(['light', 'dark', 'system']).optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, { message: 'Aucune modification fournie' });
+
+/** Changement d'adresse e-mail (§5.1/§5.2) — demande : mot de passe actuel + nouvel e-mail. */
+export const emailChangeRequestSchema = z.object({
+  currentPassword: z.string().min(1).max(128),
+  newEmail: z.string().email('Adresse e-mail invalide').max(190),
+});
+
+/** Changement d'adresse e-mail — confirmation : le code reçu sur le nouvel e-mail. */
+export const emailChangeConfirmSchema = z.object({
+  code: z.string().regex(/^[0-9]{4,8}$/, 'Code invalide'),
+});
+
 export const updateStatusSchema = z.object({
   status: z.enum(['active', 'suspended']),
   reason: z.string().trim().min(3).max(500).optional(),
+});
+
+/** Suppression définitive : confirmation par le mot de passe de l'administrateur. */
+export const deleteUserSchema = z.object({
+  password: z.string().min(1).max(128),
+});
+
+/** Nomination d'un second administrateur (compte interne actif). */
+export const nominateAdminSchema = z.object({
+  reason: z.string().trim().min(3).max(500).optional(),
+});
+
+/** Réinitialisation du mot de passe par l'administrateur principal. */
+export const resetUserPasswordSchema = z.object({
+  password: z
+    .string()
+    .min(10)
+    .max(128)
+    .regex(/[A-Z]/)
+    .regex(/[0-9]/)
+    .optional(),
 });

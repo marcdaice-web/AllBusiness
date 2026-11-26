@@ -507,7 +507,7 @@ export async function listReconciliations() {
 
 /** Indicateurs financiers calculés depuis les données sources (§12.8, §15.2). */
 export async function financialIndicators() {
-  const [confirmed, commissions, payoutSum, refundSum, pendingValidation] = await Promise.all([
+  const [confirmed, commissions, payoutSum, refundSum, pendingValidation, marketplace] = await Promise.all([
     queryOne<{ total: number }>(`SELECT COALESCE(SUM(amount), 0) AS total FROM payments WHERE status IN ('confirmed','reconciled')`),
     queryOne<{ charge: number; reversal: number }>(
       `SELECT COALESCE(SUM(CASE WHEN kind = 'charge' THEN amount END), 0) AS charge,
@@ -521,6 +521,12 @@ export async function financialIndicators() {
             + (SELECT COUNT(*) FROM payouts WHERE status = 'pending_validation')
             + (SELECT COUNT(*) FROM refunds WHERE status = 'pending_validation')
             + (SELECT COUNT(*) FROM finance_transfers WHERE status = 'pending_validation') AS n`,
+    ),
+    queryOne<{ volume: number; commission: number; sales: number }>(
+      `SELECT COALESCE(SUM(sale_amount), 0) AS volume,
+              COALESCE(SUM(commission_amount), 0) AS commission,
+              COUNT(*) AS sales
+       FROM product_sales WHERE status = 'confirmed'`,
     ),
   ]);
 
@@ -539,11 +545,15 @@ export async function financialIndicators() {
     'SELECT COALESCE(SUM(ABS(difference)), 0) AS total, COUNT(*) AS n FROM reconciliations WHERE difference <> 0',
   );
 
+  const marketplaceCommission = Number(marketplace?.commission ?? 0);
   return {
     // Volume ≠ revenus : les deux sont affichés séparément pour éviter le
     // double comptage (§12.8).
     volumeTransactions: confirmedTotal,
-    commissionsNet: charge - reversal,
+    commissionsNet: charge - reversal + marketplaceCommission,
+    marketplaceSalesVolume: Number(marketplace?.volume ?? 0),
+    marketplaceSalesCount: Number(marketplace?.sales ?? 0),
+    marketplaceCommission,
     dueToProviders: confirmedTotal - refundTotal - (charge - reversal) - payouts,
     payoutsDone: payouts,
     refunds: refundTotal,

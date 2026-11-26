@@ -108,7 +108,7 @@ export async function registerPayment(
         actor.permissions.has('payment.register') &&
         (await queryOne<{ 1: number }>(
           `SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id
-           WHERE ur.user_id = ? AND r.code IN ('agent_call','ops_manager','agent_finance')`,
+           WHERE ur.user_id = ? AND r.code IN ('agent_call','admin','agent_finance')`,
           [payer.id],
         ));
       if (!allowed) throw AppError.forbidden('Seul un agent autorisé peut enregistrer un payeur tiers');

@@ -8,6 +8,7 @@ import { pctToBp } from '../../common/utils/money.js';
 import { toCamel } from '../../common/utils/normalize.js';
 import { issueReceipt } from '../receipts/receipts.service.js';
 import { checkProviderEligibility } from '../providers/providers.service.js';
+import { readActiveTemplate } from './mission-template.service.js';
 
 export interface Actor {
   id: number;
@@ -203,6 +204,10 @@ export async function createMission(
   // paramètres centralisés (R11), figé ensuite — les changements ultérieurs
   // ne modifient pas les anciennes opérations.
   const commissionRatePct = input.commissionRatePct ?? (await defaultCommissionBp()) / 100;
+  // Règle de la consigne du 08/11 : 5 % minimum, 30 % maximum.
+  if (commissionRatePct < 5 || commissionRatePct > 30) {
+    throw AppError.validation('La commission ALL BUSINESS doit être comprise entre 5 % et 30 %');
+  }
   const commissionBp = pctToBp(commissionRatePct);
 
   // Acompte (§8.5) : défaut configurable, borné.
@@ -219,6 +224,9 @@ export async function createMission(
 
   const missionPublicId = await ensureUnique('missions', 'MSI');
   const now = new Date();
+  // Modèle complété par le responsable des opérations : le PDF et le Word
+  // partent de la même version enregistrée, jamais d'un texte codé en dur.
+  const template = (await readActiveTemplate()).content;
 
   const missionId = await withTransaction(async (conn) => {
     const [res] = await conn.query(
@@ -262,11 +270,17 @@ export async function createMission(
           currency: 'XAF',
           depositAmount,
           commissionRatePct,
-          paymentTerms: input.paymentTerms ?? 'Acompte avant démarrage, solde selon échéancier',
-          obligations: input.obligations ?? 'Exécution conforme à la demande, preuves à fournir',
-          startConditions: input.startConditions ?? 'Confirmation de l acompte requis avant démarrage',
-          closureConditions: input.closureConditions ?? 'Confirmation client ou clôture automatique après délai',
-          incidentTerms: input.incidentTerms ?? 'Signalement des difficultés par la messagerie de la mission',
+          intro: template.intro,
+          footerNote: template.footerNote,
+          agentBlockTitle: template.agentBlockTitle,
+          agentSignatureLabel: template.agentSignatureLabel,
+          providerBlockTitle: template.providerBlockTitle,
+          providerSignatureLabel: template.providerSignatureLabel,
+          paymentTerms: input.paymentTerms ?? template.paymentTerms,
+          obligations: input.obligations ?? template.obligations,
+          startConditions: input.startConditions ?? template.startConditions,
+          closureConditions: input.closureConditions ?? template.closureConditions,
+          incidentTerms: input.incidentTerms ?? template.incidentTerms,
         }),
         actor.id,
       ],
@@ -335,7 +349,7 @@ export async function createMission(
 }
 
 /** Envoi de l'ordre de mission (§8.3) : version envoyée conservée + reçu OM. */
-export async function sendOrder(actor: Actor, missionPublicId: string) {
+export async function sendOrder(actor: Actor, missionPublicId: string, signatureName: string) {
   const mission = await getMission(missionPublicId);
   if (!actor.permissions.has('mission.send_order')) {
     throw AppError.forbidden('Permission d envoi d ordre de mission manquante');
@@ -344,6 +358,9 @@ export async function sendOrder(actor: Actor, missionPublicId: string) {
     throw AppError.invalidTransition(`Envoi impossible depuis le statut "${mission.status}"`);
   }
   if (!mission.provider_user_id) throw AppError.badRequest('Aucun prestataire affecté');
+  if (!signatureName?.trim() || signatureName.trim().length < 3) {
+    throw AppError.validation("La signature électronique de l'agent est obligatoire avant l'envoi de l'ordre de mission");
+  }
 
   const client = await queryOne<{ first_name: string | null; last_name: string | null; public_id: string }>(
     'SELECT first_name, last_name, public_id FROM users WHERE id = ?',
@@ -355,9 +372,12 @@ export async function sendOrder(actor: Actor, missionPublicId: string) {
   );
 
   await withTransaction(async (conn) => {
-    await conn.query('UPDATE mission_orders SET sent_at = NOW() WHERE mission_id = ? AND version = 1', [
-      mission.id,
-    ]);
+    await conn.query(
+      `UPDATE mission_orders
+       SET sent_at = NOW(), agent_signer_name = ?, agent_signed_at = NOW()
+       WHERE mission_id = ? AND version = 1`,
+      [signatureName.trim().slice(0, 160), mission.id],
+    );
     await transition(conn, mission, 'order_sent', actor.id);
 
     await issueReceipt(conn, {
@@ -385,6 +405,7 @@ export async function sendOrder(actor: Actor, missionPublicId: string) {
     action: 'mission.order_sent',
     entityType: 'mission',
     entityId: missionPublicId,
+    context: { signatureName: signatureName.trim(), signerPublicId: actor.publicId },
   });
   await notify({
     userId: mission.provider_user_id!,
@@ -410,6 +431,7 @@ export async function respondToOrder(
   missionPublicId: string,
   decision: 'accept' | 'decline',
   reason?: string,
+  signatureName?: string,
 ) {
   const mission = await getMission(missionPublicId);
   assertProvider(mission, actor);
@@ -442,6 +464,18 @@ export async function respondToOrder(
     return { publicId: missionPublicId, status: 'refused' };
   }
 
+  const existingSignature = await queryOne<{ provider_signer_name: string | null }>(
+    `SELECT provider_signer_name FROM mission_orders
+     WHERE mission_id = ? ORDER BY version DESC LIMIT 1`,
+    [mission.id],
+  );
+  const providerSignature = signatureName?.trim() || existingSignature?.provider_signer_name?.trim();
+  if (!providerSignature || providerSignature.length < 3) {
+    throw AppError.validation(
+      "La signature électronique du prestataire est obligatoire avant d'accepter l'ordre de mission",
+    );
+  }
+
   // Ré-éligibilité à l'acceptation (R1) : le dossier a pu changer entre-temps.
   const eligibility = await checkProviderEligibility(mission.provider_user_id!);
   if (!eligibility.eligible) {
@@ -452,6 +486,12 @@ export async function respondToOrder(
 
   const next: MissionStatus = mission.deposit_amount > 0 ? 'deposit_pending' : 'accepted';
   await withTransaction(async (conn) => {
+    await conn.query(
+      `UPDATE mission_orders
+       SET provider_signer_name = ?, provider_signed_at = COALESCE(provider_signed_at, NOW())
+       WHERE mission_id = ? ORDER BY version DESC LIMIT 1`,
+      [providerSignature.slice(0, 160), mission.id],
+    );
     await transition(conn, mission, next, actor.id);
   });
 
@@ -461,6 +501,7 @@ export async function respondToOrder(
     action: 'mission.accepted',
     entityType: 'mission',
     entityId: missionPublicId,
+    context: { providerSignature },
   });
   await notify({
     userId: mission.client_user_id,
@@ -772,6 +813,35 @@ export async function onDepositConfirmed(conn: PoolConnection, missionId: number
   await conn.query(`UPDATE missions SET status = 'accepted', updated_at = NOW() WHERE id = ?`, [missionId]);
 }
 
+/**
+ * Suppression d'une ligne d'historique ou de tout l'historique d'une mission.
+ * Réservée aux acteurs qui supervisent toutes les missions (administrateur,
+ * responsable des opérations) : chaque suppression reste journalisée.
+ */
+export async function deleteMissionHistory(
+  actor: Actor,
+  missionPublicId: string,
+  historyId?: number,
+): Promise<{ deleted: number }> {
+  const mission = await getMission(missionPublicId);
+  if (!actor.permissions.has('mission.view_all')) {
+    throw AppError.forbidden("Suppression d'historique réservée à la supervision des missions");
+  }
+  const result = historyId
+    ? await execute(null, 'DELETE FROM mission_status_history WHERE id = ? AND mission_id = ?', [historyId, mission.id])
+    : await execute(null, 'DELETE FROM mission_status_history WHERE mission_id = ?', [mission.id]);
+  const deleted = (result as unknown as { affectedRows?: number }).affectedRows ?? 0;
+  await audit({
+    actorId: actor.id,
+    actorLabel: actor.publicId,
+    action: historyId ? 'mission.history_line_deleted' : 'mission.history_cleared',
+    entityType: 'mission',
+    entityId: missionPublicId,
+    context: { historyId: historyId ?? null, deleted },
+  });
+  return { deleted };
+}
+
 /** Détail complet : l'opération se comprend depuis son dossier (§3.1). */
 export async function getMissionDetail(actor: Actor, missionPublicId: string) {
   const mission = await getMission(missionPublicId);
@@ -795,9 +865,14 @@ export async function getMissionDetail(actor: Actor, missionPublicId: string) {
   );
 
   const [orders, history, evidences, schedules, payments, receipts] = await Promise.all([
-    query('SELECT version, content, sent_at, created_at FROM mission_orders WHERE mission_id = ? ORDER BY version', [mission.id]),
     query(
-      `SELECT h.from_status, h.to_status, h.reason, h.created_at, u.public_id AS actor_public_id
+      `SELECT id, version, content, sent_at, created_at,
+              agent_signer_name, agent_signed_at, provider_signer_name, provider_signed_at
+       FROM mission_orders WHERE mission_id = ? ORDER BY version`,
+      [mission.id],
+    ),
+    query(
+      `SELECT h.id, h.from_status, h.to_status, h.reason, h.created_at, u.public_id AS actor_public_id
        FROM mission_status_history h LEFT JOIN users u ON u.id = h.actor_id
        WHERE h.mission_id = ? ORDER BY h.id`,
       [mission.id],
@@ -830,6 +905,58 @@ export async function getMissionDetail(actor: Actor, missionPublicId: string) {
   };
 
   return toCamel({ ...detail, orders, history, evidences, schedules, payments, receipts, commission });
+}
+
+/**
+ * Données complètes du PDF d'ordre de mission (scénario 3).
+ * L'accès est contrôlé par getMissionDetail (client, prestataire ou permission
+ * mission.view_all) : le PDF n'est jamais public.
+ */
+export async function getMissionOrderDocument(actor: Actor, missionPublicId: string) {
+  const detail = (await getMissionDetail(actor, missionPublicId)) as Record<string, any>;
+  const contacts = await queryOne<{
+    client_phone: string | null;
+    client_email: string | null;
+    client_business_name: string | null;
+    provider_phone: string | null;
+    provider_email: string | null;
+    provider_business_name: string | null;
+  }>(
+    `SELECT c.phone AS client_phone, c.email AS client_email, c.business_name AS client_business_name,
+            p.phone AS provider_phone, p.email AS provider_email, p.business_name AS provider_business_name
+     FROM missions m
+     JOIN users c ON c.id = m.client_user_id
+     LEFT JOIN users p ON p.id = m.provider_user_id
+     WHERE m.public_id = ?`,
+    [missionPublicId],
+  );
+  return { ...detail, ...toCamel(contacts ?? {}) };
+}
+
+/**
+ * Registre des ordres de mission : accessible au client, au prestataire et aux
+ * acteurs internes habilités. Les signatures et le PDF sont visibles au même endroit.
+ */
+export async function listMissionOrders(actor: Actor) {
+  const canViewAll = actor.permissions.has('mission.view_all');
+  const where = canViewAll ? '' : 'WHERE m.client_user_id = ? OR m.provider_user_id = ?';
+  const params = canViewAll ? [] : [actor.id, actor.id];
+  const items = await query(
+    `SELECT mo.id AS order_id, mo.version, mo.sent_at, mo.agent_signer_name, mo.agent_signed_at,
+            mo.provider_signer_name, mo.provider_signed_at,
+            m.public_id, m.title, m.status, m.amount, m.deposit_amount, m.currency, m.created_at,
+            (m.commission_rate_bp / 100) AS commission_rate_pct,
+            c.first_name AS client_first_name, c.last_name AS client_last_name,
+            p.first_name AS provider_first_name, p.last_name AS provider_last_name
+     FROM mission_orders mo
+     JOIN missions m ON m.id = mo.mission_id
+     JOIN users c ON c.id = m.client_user_id
+     LEFT JOIN users p ON p.id = m.provider_user_id
+     ${where}
+     ORDER BY m.id DESC, mo.version DESC`,
+    params,
+  );
+  return toCamel(items);
 }
 
 /** Liste des missions selon la propriété (§5.4). */

@@ -29,7 +29,7 @@ export function formatReference(prefix: string, year: number, n: number, pad = 5
 
 /** Référence interne séquentielle : REQ-2026-00001. */
 export async function nextInternalReference(
-  prefix: 'REQ' | 'MSI' | 'TCK' | 'CV' | 'PAY' | 'PO' | 'RF' | 'JE',
+  prefix: 'REQ' | 'MSI' | 'TCK' | 'CV' | 'PAY' | 'PO' | 'RF' | 'JE' | 'PUB',
 ): Promise<string> {
   return withTransaction(async (conn) => {
     const year = new Date().getFullYear();

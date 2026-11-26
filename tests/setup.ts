@@ -33,6 +33,12 @@ process.env.SMS_CHANNEL = 'log';
 // `||` plutôt que `??=` : un .env peut définir la variable à chaîne vide, à remplacer aussi.
 process.env.MTN_WEBHOOK_SECRET = process.env.MTN_WEBHOOK_SECRET || 'test-mtn-webhook-secret-0123456789';
 process.env.AIRTEL_WEBHOOK_SECRET = process.env.AIRTEL_WEBHOOK_SECRET || 'test-airtel-webhook-secret-0987654321';
+// Messagerie SentDM (§14) : AUCUN appel réseau en test — mode journalisation
+// (canal non configuré) + webhook signé avec une clé HMAC connue de la suite.
+process.env.SENT_DM_API_KEY = '';
+process.env.SENT_DM_TEMPLATE_NAME = '';
+process.env.SENT_DM_WEBHOOK_SECRET =
+  process.env.SENT_DM_WEBHOOK_SECRET || `whsec_${Buffer.from('test-sentdm-secret-0123456789').toString('base64')}`;
 
 const host = process.env.DB_HOST || '127.0.0.1';
 const port = Number(process.env.DB_PORT || 3306);

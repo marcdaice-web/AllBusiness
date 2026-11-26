@@ -276,24 +276,14 @@ html[data-theme='dark'] .public-hero__visual {
 .public-step h3 { margin: 0 0 6px; font-size: 1.02rem; color: #111827; }
 .public-step p { margin: 0; color: #111827; font-size: 0.9rem; line-height: 1.65; }
 
-/* Mode sombre : les blocs reprennent l'apparence claire (fond blanc, texte et
-   titres noirs) et ne s'affichent pas en fond bleu. Les numéros restent bleus
-   grâce à une superposition de dégradé sombre. */
+/* Sombre : les blocs reprennent l'apparence claire (fond blanc, titres et texte
+   noirs). Seuls les numéros restent bleus. */
 html[data-theme='dark'] .public-section .public-steps {
   background: #0b1320;
 }
 html[data-theme='dark'] .public-section .public-step {
   background: #ffffff;
   border-color: #24334a;
-}
-html[data-theme='dark'] .public-section .public-step::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 14px;
-  background: linear-gradient(180deg, #1e40af, #2563eb);
-  opacity: 0.55;
-  pointer-events: none;
 }
 html[data-theme='dark'] .public-section .public-step__num {
   background: #2563eb;

@@ -1,6 +1,8 @@
-import { execute, query } from '../../config/database.js';
+import { execute, query, queryOne } from '../../config/database.js';
 import { logger } from './logger.js';
 import { getJson } from './settings.js';
+import { sendMail } from './mailer.js';
+import { sendNotificationSms } from '../../modules/messaging/sentdm.service.js';
 
 /**
  * Notifications (§14) : on n'annonce JAMAIS « envoyé » si le service d'envoi
@@ -40,15 +42,46 @@ export async function notify(input: {
   );
   const notificationId = res.insertId;
 
-  // 2. Envoi selon le canal réellement configuré
-  let status: 'sent' | 'failed' = 'sent';
+  // 2. Envoi selon le canal réellement configuré — jamais de « sent » sans preuve (§14).
+  let status: 'prepared' | 'sent' | 'delivered' | 'failed' = 'prepared';
   let error: string | null = null;
   try {
     if (channel === 'log') {
+      // Canal de développement : journalisation serveur uniquement, rien n est transmis.
       logger.info('notification', { event: input.event, userId: input.userId, channel });
+      status = 'prepared';
+    } else if (channel === 'in_app') {
+      // Présente dans l'espace utilisateur : en attente d accusé de réception (§14).
+      status = 'sent';
+    } else if (channel === 'email') {
+      // Envoi RÉEL via le canal configuré (mailer : smtp en production, log en dev).
+      const row = await queryOne<{ email: string | null }>('SELECT email FROM users WHERE id = ?', [input.userId]);
+      if (!row?.email) {
+        error = 'Aucune adresse e-mail sur le compte';
+        status = 'failed';
+      } else {
+        const result = await sendMail({ to: row.email, subject: input.title, text: input.body });
+        status = result.status === 'sent' ? 'sent' : result.status === 'failed' ? 'failed' : 'prepared';
+        error = result.error;
+      }
+    } else if (channel === 'sms') {
+      // Envoi RÉEL via SentDM si SENT_DM_API_KEY + SENT_DM_TEMPLATE_NAME sont
+      // fournis ; sinon le message reste « préparé » et rien n'est annoncé envoyé (§14).
+      const row = await queryOne<{ phone: string | null }>('SELECT phone FROM users WHERE id = ?', [input.userId]);
+      if (!row?.phone) {
+        error = 'Aucun numéro de téléphone sur le compte';
+        status = 'failed';
+      } else {
+        const result = await sendNotificationSms({
+          to: row.phone,
+          title: input.title,
+          body: input.body,
+          targetUserId: input.userId,
+        });
+        status = result.status === 'logged' ? 'prepared' : result.status === 'failed' ? 'failed' : 'sent';
+        if (status === 'failed') error = result.note;
+      }
     }
-    // in_app, sms, email : pas de fournisseur réel branché dans cette version ;
-    // l'état reste 'sent' uniquement si le canal configuré a accepté le message.
   } catch (err) {
     status = 'failed';
     error = err instanceof Error ? err.message : String(err);

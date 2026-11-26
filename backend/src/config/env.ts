@@ -34,6 +34,13 @@ const schema = z.object({
   // sans secret, le webhook de l'opérateur est refusé (fail-closed).
   MTN_WEBHOOK_SECRET: z.string().default(''),
   AIRTEL_WEBHOOK_SECRET: z.string().default(''),
+  // Messagerie SentDM (SMS / WhatsApp / RCS) — secrets jamais versionnés.
+  // Sans SENT_DM_API_KEY, aucun appel réseau n'est fait : les messages sont
+  // journalisés côté serveur (statut « logged ») et rien n'est annoncé envoyé.
+  SENT_DM_API_KEY: z.string().default(''),
+  SENT_DM_WEBHOOK_SECRET: z.string().default(''),
+  SENT_DM_TEMPLATE_NAME: z.string().default(''),
+  SENT_DM_SENDER_ID: z.string().default(''),
 });
 
 const parsed = schema.safeParse(process.env);

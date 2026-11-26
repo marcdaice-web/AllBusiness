@@ -1,0 +1,21 @@
+const puppeteer = require('puppeteer-core');
+const BASE='http://127.0.0.1:5170'; const API='http://127.0.0.1:4000/api/v1';
+(async()=>{
+  const res = await fetch(`${API}/auth/login`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({identifier:'admin@allbusiness.dev',password:'allbusiness2026'})});
+  const b = await res.json();
+  const token = b.data?.accessToken ?? b.accessToken;
+  console.log('token?', !!token);
+  const browser = await puppeteer.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:'new',args:['--no-sandbox']});
+  const page = await browser.newPage();
+  page.on('console', m => console.log('CONSOLE:', m.type(), m.text().slice(0,300)));
+  page.on('pageerror', e => console.log('PAGEERROR:', String(e).slice(0,600)));
+  page.on('requestfailed', r => console.log('REQFAIL:', r.url().slice(0,160), r.failure()?.errorText));
+  await page.goto(`${BASE}/`,{waitUntil:'domcontentloaded'});
+  await page.evaluate(t=>localStorage.setItem('ab_access_token',t), token);
+  await page.goto(`${BASE}/dashboard`,{waitUntil:'networkidle0'});
+  await new Promise(r=>setTimeout(r,1500));
+  const html = await page.evaluate(()=>document.body.innerText.slice(0,700));
+  console.log('URL:', page.url());
+  console.log('TEXT:', html);
+  await browser.close();
+})().catch(e=>{console.error('ERR',e)});

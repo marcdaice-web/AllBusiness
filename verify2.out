@@ -1,0 +1,147 @@
+✅ admin@allbusiness.dev : connexion HTTP 200
+✅ admin@allbusiness.dev : espace « Espace administration » — reçu: Espace administration
+✅ admin@allbusiness.dev : navigation attendue présente — Tableau de bord · Demandes · Missions · KYC · Paiements · Reversements · Reçus · Finance & trésorerie · Réclamations & messaging · Catalogue des secteurs · Comptes internes · Paramètres métier · Journal d'audit · Mon profil · Paramètres
+✅ admin@allbusiness.dev : navigation refusée absente
+✅ admin@allbusiness.dev : page Mon profil — Mon profil
+✅ admin@allbusiness.dev : bloc photo de profil
+✅ admin@allbusiness.dev : page Paramètres du compte — Paramètres du compte
+✅ admin@allbusiness.dev : blocs mot de passe + e-mail + thème
+✅ admin@allbusiness.dev : mode sombre appliqué — dark
+✅ admin@allbusiness.dev : retour clair — light
+✅ admin@allbusiness.dev : sidebar rétractable (état + largeur) — 262→86px
+✅ admin@allbusiness.dev : sidebar re-déployée
+✅ ops@allbusiness.dev : connexion HTTP 200
+✅ ops@allbusiness.dev : espace « Espace opérations » — reçu: Espace opérations
+✅ ops@allbusiness.dev : navigation attendue présente — Tableau de bord · Demandes · Missions · KYC · Réclamations & messaging · Mon profil · Paramètres
+✅ ops@allbusiness.dev : navigation refusée absente
+✅ ops@allbusiness.dev : page Mon profil — Mon profil
+✅ ops@allbusiness.dev : bloc photo de profil
+✅ ops@allbusiness.dev : page Paramètres du compte — Paramètres du compte
+✅ ops@allbusiness.dev : blocs mot de passe + e-mail + thème
+✅ ops@allbusiness.dev : mode sombre appliqué — dark
+✅ ops@allbusiness.dev : retour clair — light
+✅ ops@allbusiness.dev : sidebar rétractable (état + largeur) — 262→86px
+✅ ops@allbusiness.dev : sidebar re-déployée
+✅ kyc@allbusiness.dev : connexion HTTP 200
+✅ kyc@allbusiness.dev : espace « Espace vérification KYC » — reçu: Espace vérification KYC
+✅ kyc@allbusiness.dev : navigation attendue présente — Tableau de bord · Demandes · KYC · Réclamations & messaging · Mon profil · Paramètres
+✅ kyc@allbusiness.dev : navigation refusée absente
+✅ kyc@allbusiness.dev : page Mon profil — Mon profil
+✅ kyc@allbusiness.dev : bloc photo de profil
+✅ kyc@allbusiness.dev : page Paramètres du compte — Paramètres du compte
+✅ kyc@allbusiness.dev : blocs mot de passe + e-mail + thème
+✅ kyc@allbusiness.dev : mode sombre appliqué — dark
+✅ kyc@allbusiness.dev : retour clair — light
+✅ kyc@allbusiness.dev : sidebar rétractable (état + largeur) — 262→86px
+✅ kyc@allbusiness.dev : sidebar re-déployée
+✅ finance@allbusiness.dev : connexion HTTP 200
+✅ finance@allbusiness.dev : espace « Espace finance » — reçu: Espace finance
+✅ finance@allbusiness.dev : navigation attendue présente — Tableau de bord · Demandes · Missions · Paiements · Reversements · Reçus · Finance & trésorerie · Réclamations & messaging · Mon profil · Paramètres
+✅ finance@allbusiness.dev : navigation refusée absente
+✅ finance@allbusiness.dev : page Mon profil — Mon profil
+✅ finance@allbusiness.dev : bloc photo de profil
+✅ finance@allbusiness.dev : page Paramètres du compte — Paramètres du compte
+✅ finance@allbusiness.dev : blocs mot de passe + e-mail + thème
+✅ finance@allbusiness.dev : mode sombre appliqué — dark
+✅ finance@allbusiness.dev : retour clair — light
+✅ finance@allbusiness.dev : sidebar rétractable (état + largeur) — 262→86px
+✅ finance@allbusiness.dev : sidebar re-déployée
+✅ validator@allbusiness.dev : connexion HTTP 200
+✅ validator@allbusiness.dev : espace « Espace validation financière » — reçu: Espace validation financière
+✅ validator@allbusiness.dev : navigation attendue présente — Tableau de bord · Missions · Paiements · Reversements · Reçus · Finance & trésorerie · Mon profil · Paramètres
+✅ validator@allbusiness.dev : navigation refusée absente
+✅ validator@allbusiness.dev : page Mon profil — Mon profil
+✅ validator@allbusiness.dev : bloc photo de profil
+✅ validator@allbusiness.dev : page Paramètres du compte — Paramètres du compte
+✅ validator@allbusiness.dev : blocs mot de passe + e-mail + thème
+✅ validator@allbusiness.dev : mode sombre appliqué — dark
+✅ validator@allbusiness.dev : retour clair — light
+✅ validator@allbusiness.dev : sidebar rétractable (état + largeur) — 262→86px
+✅ validator@allbusiness.dev : sidebar re-déployée
+✅ client@allbusiness.dev : connexion HTTP 200
+✅ client@allbusiness.dev : espace « Espace client » — reçu: Espace client
+✅ client@allbusiness.dev : navigation attendue présente — Tableau de bord · Demandes · Missions · KYC · Paiements · Reçus · Réclamations & messaging · Mon profil · Paramètres
+✅ client@allbusiness.dev : navigation refusée absente
+✅ client@allbusiness.dev : page Mon profil — Mon profil
+✅ client@allbusiness.dev : bloc photo de profil
+✅ client@allbusiness.dev : page Paramètres du compte — Paramètres du compte
+✅ client@allbusiness.dev : blocs mot de passe + e-mail + thème
+✅ client@allbusiness.dev : mode sombre appliqué — dark
+✅ client@allbusiness.dev : retour clair — light
+✅ client@allbusiness.dev : sidebar rétractable (état + largeur) — 262→86px
+✅ client@allbusiness.dev : sidebar re-déployée
+✅ provider@allbusiness.dev : connexion HTTP 200
+✅ provider@allbusiness.dev : espace « Espace prestataire » — reçu: Espace prestataire
+✅ provider@allbusiness.dev : navigation attendue présente — Tableau de bord · Missions · KYC · Paiements · Reçus · Réclamations & messaging · Mon profil · Paramètres
+✅ provider@allbusiness.dev : navigation refusée absente
+✅ provider@allbusiness.dev : page Mon profil — Mon profil
+✅ provider@allbusiness.dev : bloc photo de profil
+✅ provider@allbusiness.dev : page Paramètres du compte — Paramètres du compte
+✅ provider@allbusiness.dev : blocs mot de passe + e-mail + thème
+✅ provider@allbusiness.dev : mode sombre appliqué — dark
+✅ provider@allbusiness.dev : retour clair — light
+✅ provider@allbusiness.dev : sidebar rétractable (état + largeur) — 262→86px
+✅ provider@allbusiness.dev : sidebar re-déployée
+✅ entreprise@allbusiness.dev : connexion HTTP 200
+✅ entreprise@allbusiness.dev : espace « Espace entreprise » — reçu: Espace entreprise
+✅ entreprise@allbusiness.dev : navigation attendue présente — Tableau de bord · Demandes · Missions · KYC · Paiements · Reçus · Réclamations & messaging · Mon profil · Paramètres
+✅ entreprise@allbusiness.dev : navigation refusée absente
+✅ entreprise@allbusiness.dev : page Mon profil — Mon profil
+✅ entreprise@allbusiness.dev : bloc photo de profil
+✅ entreprise@allbusiness.dev : page Paramètres du compte — Paramètres du compte
+✅ entreprise@allbusiness.dev : blocs mot de passe + e-mail + thème
+✅ entreprise@allbusiness.dev : mode sombre appliqué — dark
+✅ entreprise@allbusiness.dev : retour clair — light
+✅ entreprise@allbusiness.dev : sidebar rétractable (état + largeur) — 262→86px
+✅ entreprise@allbusiness.dev : sidebar re-déployée
+✅ agent@allbusiness.dev : connexion HTTP 200
+✅ agent@allbusiness.dev : espace « Espace centre d’appels » — reçu: Espace centre d’appels
+✅ agent@allbusiness.dev : navigation attendue présente — Tableau de bord · Demandes · Missions · Réclamations & messaging · Mon profil · Paramètres
+✅ agent@allbusiness.dev : navigation refusée absente
+✅ agent@allbusiness.dev : page Mon profil — Mon profil
+✅ agent@allbusiness.dev : bloc photo de profil
+✅ agent@allbusiness.dev : page Paramètres du compte — Paramètres du compte
+✅ agent@allbusiness.dev : blocs mot de passe + e-mail + thème
+✅ agent@allbusiness.dev : mode sombre appliqué — dark
+✅ agent@allbusiness.dev : retour clair — light
+✅ agent@allbusiness.dev : sidebar rétractable (état + largeur) — 262→86px
+✅ agent@allbusiness.dev : sidebar re-déployée
+✅ supervisor@allbusiness.dev : connexion HTTP 200
+✅ supervisor@allbusiness.dev : espace « Espace supervision » — reçu: Espace supervision
+✅ supervisor@allbusiness.dev : navigation attendue présente — Tableau de bord · Demandes · Missions · Réclamations & messaging · Journal d'audit · Mon profil · Paramètres
+✅ supervisor@allbusiness.dev : navigation refusée absente
+✅ supervisor@allbusiness.dev : page Mon profil — Mon profil
+✅ supervisor@allbusiness.dev : bloc photo de profil
+✅ supervisor@allbusiness.dev : page Paramètres du compte — Paramètres du compte
+✅ supervisor@allbusiness.dev : blocs mot de passe + e-mail + thème
+✅ supervisor@allbusiness.dev : mode sombre appliqué — dark
+✅ supervisor@allbusiness.dev : retour clair — light
+✅ supervisor@allbusiness.dev : sidebar rétractable (état + largeur) — 262→86px
+✅ supervisor@allbusiness.dev : sidebar re-déployée
+✅ direction@allbusiness.dev : connexion HTTP 200
+✅ direction@allbusiness.dev : espace « Espace direction » — reçu: Espace direction
+✅ direction@allbusiness.dev : navigation attendue présente — Tableau de bord · Demandes · Missions · Paiements · Reversements · Reçus · Finance & trésorerie · Journal d'audit · Mon profil · Paramètres
+✅ direction@allbusiness.dev : navigation refusée absente
+✅ direction@allbusiness.dev : page Mon profil — Mon profil
+✅ direction@allbusiness.dev : bloc photo de profil
+✅ direction@allbusiness.dev : page Paramètres du compte — Paramètres du compte
+✅ direction@allbusiness.dev : blocs mot de passe + e-mail + thème
+✅ direction@allbusiness.dev : mode sombre appliqué — dark
+✅ direction@allbusiness.dev : retour clair — light
+✅ direction@allbusiness.dev : sidebar rétractable (état + largeur) — 262→86px
+✅ direction@allbusiness.dev : sidebar re-déployée
+✅ auditor@allbusiness.dev : connexion HTTP 200
+✅ auditor@allbusiness.dev : espace « Espace audit » — reçu: Espace audit
+✅ auditor@allbusiness.dev : navigation attendue présente — Tableau de bord · Demandes · Missions · KYC · Paiements · Reversements · Reçus · Finance & trésorerie · Journal d'audit · Mon profil · Paramètres
+✅ auditor@allbusiness.dev : navigation refusée absente
+✅ auditor@allbusiness.dev : page Mon profil — Mon profil
+✅ auditor@allbusiness.dev : bloc photo de profil
+✅ auditor@allbusiness.dev : page Paramètres du compte — Paramètres du compte
+✅ auditor@allbusiness.dev : blocs mot de passe + e-mail + thème
+✅ auditor@allbusiness.dev : mode sombre appliqué — dark
+✅ auditor@allbusiness.dev : retour clair — light
+✅ auditor@allbusiness.dev : sidebar rétractable (état + largeur) — 262→86px
+✅ auditor@allbusiness.dev : sidebar re-déployée
+✅ mobile : burger visible en haut à gauche
+✅ mobile : sidebar fermée par défaut (hors écran)
+✅ mobile : tiroir de navigation ouvert

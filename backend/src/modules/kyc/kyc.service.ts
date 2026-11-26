@@ -7,6 +7,7 @@ import { ensureUnique, publicId } from '../../common/utils/reference-generator.j
 export interface Actor {
   id: number;
   publicId: string;
+  accountType?: string;
   permissions: Set<string>;
 }
 
@@ -26,13 +27,56 @@ export interface KycCaseRow {
   client_public_id?: string;
 }
 
-/** Création ou réouverture d'un dossier — jamais d'écrasement (§6.4). */
+/**
+ * Création ou réouverture d'un dossier — jamais d'écrasement (§6.4).
+ * Le TYPE de dossier est déduit du compte authentifié (§6.2) : le client ne choisit pas
+ * son type. Variante entreprise : RCCM et NIU exigés (§6.2 « lorsque requis »).
+ */
 export async function submitCase(
   actor: Actor,
-  input: { accountType?: 'individual' | 'company' | 'provider'; documents?: { documentType: string }[] },
-): Promise<{ caseId: string; version: number }> {
-  const accountType = input.accountType ?? (actor.permissions.has('mission.accept') ? 'provider' : 'individual');
-  const caseType = accountType === 'provider' ? 'provider' : accountType === 'company' ? 'company' : 'individual';
+  input: {
+    accountType?: 'individual' | 'company' | 'provider';
+    documents?: { documentType: string; filePublicId?: string }[];
+    rccm?: string;
+    niu?: string;
+    identity?: {
+      documentType: string;
+      documentNumber: string;
+      issuedAt?: string;
+      expiresAt?: string;
+      country?: string;
+      city?: string;
+      address?: string;
+    };
+  },
+): Promise<{ caseId: string; version: number; caseType: string }> {
+  const caseType: 'individual' | 'company' | 'provider' =
+    actor.accountType === 'company' ? 'company' : actor.accountType === 'provider' ? 'provider' : 'individual';
+
+  const rccm = input.rccm?.trim() || null;
+  const niu = input.niu?.trim() || null;
+  if (caseType === 'company') {
+    if (!rccm) throw AppError.validation('Le RCCM est obligatoire pour un dossier entreprise (§6.2)');
+    if (!niu) throw AppError.validation('Le NIU est obligatoire pour un dossier entreprise (§6.2)');
+    if (!/^[A-Za-z0-9 .,'\/-]{4,60}$/.test(rccm)) throw AppError.validation('RCCM illisible : lettres, chiffres, « / », « - » et espaces seulement');
+    if (!/^[A-Za-z0-9 -]{6,60}$/.test(niu)) throw AppError.validation('NIU illisible : lettres, chiffres, « - » et espaces seulement (6 caractères minimum)');
+  }
+
+  const documents: { documentType: string; storedFileId?: number }[] = [];
+  for (const doc of input.documents ?? []) {
+    let storedFileId: number | undefined;
+    if (doc.filePublicId) {
+      const file = await queryOne<{ id: number; owner_user_id: number }>(
+        'SELECT id, owner_user_id FROM stored_files WHERE public_id = ?',
+        [doc.filePublicId],
+      );
+      if (!file || file.owner_user_id !== actor.id) {
+        throw AppError.validation('Pièce justificative introuvable ou appartenant à un autre compte');
+      }
+      storedFileId = file.id;
+    }
+    documents.push({ documentType: doc.documentType, storedFileId });
+  }
 
   const existing = await queryOne<{ id: number; status: KycStatus; current_version: number }>(
     `SELECT id, status, current_version FROM kyc_cases
@@ -44,7 +88,7 @@ export async function submitCase(
   let version: number;
 
   if (existing && (existing.status === 'pending' || existing.status === 'in_review')) {
-    throw AppError.conflict('Un dossier est déjà en cours d examen');
+    throw AppError.conflict('Un dossier de ce type est déjà en cours d\u2019examen — patientez avant de soumettre une nouvelle version');
   }
 
   if (existing) {
@@ -55,28 +99,35 @@ export async function submitCase(
       await conn.query(
         `UPDATE kyc_documents SET status = 'superseded' WHERE kyc_case_id = ? AND version = ? AND status = 'submitted'`,
         [existing.id, existing.current_version],
-      );
-      await conn.query(
+      );      await conn.query(
         `UPDATE kyc_cases SET status = 'pending', current_version = ?, decision_reason = NULL,
-                              decided_at = NULL, decided_by = NULL, updated_at = NOW()
+                                decided_at = NULL, decided_by = NULL, rccm = ?, niu = ?, updated_at = NOW()
          WHERE id = ?`,
-        [version, existing.id],
+        [version, rccm, niu, existing.id],
       );
-      await insertDocuments(conn, existing.id, version, input.documents ?? []);
+      await insertDocuments(conn, existing.id, version, documents);
     });
   } else {
     version = 1;
     const casePublicId = await ensureUnique('kyc_cases', 'KYC');
     caseId = await withTransaction(async (conn) => {
       const [res] = await conn.query(
-        `INSERT INTO kyc_cases (public_id, user_id, case_type, status, current_version)
-         VALUES (?, ?, ?, 'pending', 1)`,
-        [casePublicId, actor.id, caseType],
+        `INSERT INTO kyc_cases (public_id, user_id, case_type, status, current_version, rccm, niu)
+         VALUES (?, ?, ?, 'pending', 1, ?, ?)`,
+        [casePublicId, actor.id, caseType, rccm, niu],
       );
       const id = (res as { insertId: number }).insertId;
-      await insertDocuments(conn, id, 1, input.documents ?? []);
+      await insertDocuments(conn, id, 1, documents);
       return id;
     });
+  }
+
+  // Métadonnées de la pièce d'identité : conservées dans le profil du compte (JSON).
+  if (input.identity) {
+    await query(
+      'UPDATE users SET profile_details = JSON_MERGE_PATCH(COALESCE(profile_details, JSON_OBJECT()), ?) WHERE id = ?',
+      [JSON.stringify({ kycIdentity: input.identity }), actor.id],
+    );
   }
 
   await audit({
@@ -88,7 +139,7 @@ export async function submitCase(
     context: { version, caseType },
   });
 
-  return { caseId: String(caseId), version };
+  return { caseId: String(caseId), version, caseType };
 }
 
 async function insertDocuments(
@@ -107,12 +158,27 @@ async function insertDocuments(
 }
 
 export async function getOwnCase(actor: Actor) {
-  const rows = await query<(KycCaseRow & { updated_at: Date })[]>(
+  const rows = await query<(KycCaseRow & { updated_at: Date; rccm: string | null; niu: string | null })[]>(
     `SELECT id, public_id, user_id, case_type, status, current_version, assigned_to,
-            decision_reason, decided_at, decided_by, updated_at
+            decision_reason, decided_at, decided_by, updated_at, rccm, niu
      FROM kyc_cases WHERE user_id = ? ORDER BY id DESC LIMIT 5`,
     [actor.id],
   );
+  const profile = await queryOne<{ profile_details: unknown }>(
+    'SELECT profile_details FROM users WHERE id = ?',
+    [actor.id],
+  );
+  let identity: Record<string, unknown> | null = null;
+  try {
+    const details = typeof profile?.profile_details === 'string'
+      ? JSON.parse(profile.profile_details)
+      : profile?.profile_details;
+    if (details && typeof details === 'object' && 'kycIdentity' in details) {
+      identity = (details as { kycIdentity?: Record<string, unknown> }).kycIdentity ?? null;
+    }
+  } catch {
+    identity = null;
+  }
   const withDocs = await Promise.all(
     rows.map(async (c) => ({
       publicId: c.public_id,
@@ -122,10 +188,14 @@ export async function getOwnCase(actor: Actor) {
       decisionReason: c.decision_reason,
       decidedAt: c.decided_at,
       updatedAt: c.updated_at,
+      rccm: c.rccm,
+      niu: c.niu,
+      identity,
       documents: await query(
-        `SELECT d.id, d.document_type, d.status, d.submitted_at, f.original_name, f.mime_type
+        `SELECT d.id, d.document_type, d.status, d.version, d.submitted_at,
+                f.public_id AS file_public_id, f.original_name, f.mime_type, f.size_bytes
          FROM kyc_documents d LEFT JOIN stored_files f ON f.id = d.stored_file_id
-         WHERE d.kyc_case_id = ? ORDER BY d.id DESC`,
+         WHERE d.kyc_case_id = ? ORDER BY d.version DESC, d.id DESC`,
         [c.id],
       ),
     })),
@@ -155,8 +225,9 @@ export async function listQueue(
   );
   const items = await query(
     `SELECT c.public_id, c.case_type, c.status, c.current_version, c.decision_reason, c.decided_at,
-            c.created_at, c.updated_at,
-            u.public_id AS user_public_id, u.first_name, u.last_name, u.business_name, u.email, u.phone
+            c.created_at, c.updated_at, c.rccm, c.niu,
+            u.public_id AS user_public_id, u.first_name, u.last_name, u.business_name, u.email, u.phone,
+            u.account_type
      FROM kyc_cases c JOIN users u ON u.id = c.user_id
      ${whereSql}
      ORDER BY FIELD(c.status, 'pending', 'awaiting_documents', 'in_review'), c.updated_at
@@ -167,15 +238,15 @@ export async function listQueue(
 }
 
 export async function getCaseDetail(actor: Actor, casePublicId: string) {
-  const c = await queryOne<KycCaseRow>(
+  const c = await queryOne<KycCaseRow & { rccm: string | null; niu: string | null }>(
     `SELECT id, public_id, user_id, case_type, status, current_version, assigned_to,
-            decision_reason, decided_at, decided_by
+            decision_reason, decided_at, decided_by, rccm, niu
      FROM kyc_cases WHERE public_id = ?`,
     [casePublicId],
   );
   if (!c) throw AppError.notFound('Dossier KYC introuvable');
   if (c.user_id !== actor.id && !actor.permissions.has('kyc.view_queue')) {
-    throw AppError.forbidden('Accès au dossier refusé');
+    throw AppError.forbidden('Accès au dossier refusé : seuls les agents habilités (§4.8) ou le titulaire peuvent l\u2019ouvrir');
   }
 
   // Consultation sensible journalisée (§4.8).
@@ -201,6 +272,20 @@ export async function getCaseDetail(actor: Actor, casePublicId: string) {
      WHERE d.kyc_case_id = ? ORDER BY d.id DESC`,
     [c.id],
   );
+  // Titulaire du dossier : identité affichée à l'examineur (§4.8 « informations soumises »).
+  const holder = await queryOne<{
+    public_id: string;
+    first_name: string | null;
+    last_name: string | null;
+    business_name: string | null;
+    email: string | null;
+    phone: string | null;
+    account_type: string;
+  }>(
+    `SELECT public_id, first_name, last_name, business_name, email, phone, account_type
+     FROM users WHERE id = ?`,
+    [c.user_id],
+  );
   return {
     publicId: c.public_id,
     caseType: c.case_type,
@@ -208,6 +293,18 @@ export async function getCaseDetail(actor: Actor, casePublicId: string) {
     version: c.current_version,
     decisionReason: c.decision_reason,
     decidedAt: c.decided_at,
+    rccm: c.rccm,
+    niu: c.niu,
+    holder: holder
+      ? {
+          publicId: holder.public_id,
+          name: `${holder.first_name ?? ''} ${holder.last_name ?? ''}`.trim() || holder.business_name || holder.public_id,
+          businessName: holder.business_name,
+          email: holder.email,
+          phone: holder.phone,
+          accountType: holder.account_type,
+        }
+      : null,
     documents,
     decisions,
   };

@@ -11,19 +11,43 @@ import { AppError } from '../../common/errors/app-error.js';
 import { audit } from '../../common/utils/audit.js';
 import * as service from './kyc.service.js';
 
-const actor = (req: { auth?: { id: number; publicId: string; permissions: Set<string> } }): service.Actor => {
+const actor = (req: {
+  auth?: { id: number; publicId: string; accountType?: string; permissions: Set<string> };
+}): service.Actor => {
   const a = req.auth;
   if (!a) throw new Error('auth manquant');
-  return { id: a.id, publicId: a.publicId, permissions: a.permissions };
+  return { id: a.id, publicId: a.publicId, accountType: a.accountType, permissions: a.permissions };
 };
 
 export const kycRouter = Router();
 
 const submitSchema = z.object({
+  /** Conservé pour compatibilité : le TYPE DE DOSSIER est déduit côté serveur du compte
+   *  authentifié (§6.2) — un client ne peut pas se déclarer « entreprise » par une requête. */
   accountType: z.enum(['individual', 'company', 'provider']).optional(),
   documents: z
-    .array(z.object({ documentType: z.string().min(2).max(60) }))
+    .array(
+      z.object({
+        documentType: z.string().trim().min(2).max(60),
+        filePublicId: z.string().trim().min(3).max(60).optional(),
+      }),
+    )
     .max(10)
+    .optional(),
+  /** Variante entreprise (§6.2) : RCCM et NIU exigés pour un dossier de société. */
+  rccm: z.string().trim().min(4).max(60).optional(),
+  niu: z.string().trim().min(6).max(60).optional(),
+  /** Métadonnées de la pièce d'identité (client particulier). */
+  identity: z
+    .object({
+      documentType: z.string().trim().min(2).max(60),
+      documentNumber: z.string().trim().min(2).max(60),
+      issuedAt: z.string().trim().max(20).optional(),
+      expiresAt: z.string().trim().max(20).optional(),
+      country: z.string().trim().max(80).optional(),
+      city: z.string().trim().max(80).optional(),
+      address: z.string().trim().max(200).optional(),
+    })
     .optional(),
 });
 

@@ -3,6 +3,7 @@ import { execute, query, queryOne } from '../../config/database.js';
 import { audit } from '../../common/utils/audit.js';
 import { notify } from '../../common/utils/notifications.js';
 import { publicId } from '../../common/utils/reference-generator.js';
+import { toCamel } from '../../common/utils/normalize.js';
 
 export interface Actor {
   id: number;
@@ -184,7 +185,17 @@ async function getConversation(participantUserId: number, publicIdValue: string)
 
 export async function createConversation(
   actor: Actor,
-  input: { subject: string; requestPublicId?: string; missionPublicId?: string; initialMessage?: string; participantPublicIds?: string[] },
+  input: {
+    subject: string;
+    requestPublicId?: string;
+    missionPublicId?: string;
+    initialMessage?: string;
+    participantPublicIds?: string[];
+    /** Ajoute les agents du centre d'appels (suivi des dossiers) à la conversation. */
+    includeSupportAgent?: boolean;
+    /** Notifie chaque participant (hors auteur) via son panneau de notifications. */
+    notifyParticipants?: boolean;
+  },
 ) {
   let requestId: number | null = null;
   let missionId: number | null = null;
@@ -207,6 +218,35 @@ export async function createConversation(
   );
   await execute(null, 'INSERT INTO conversation_participants (conversation_id, user_id) VALUES (?, ?)', [res.insertId, actor.id]);
 
+  // Participants automatiques du dossier : l’agent affecté, le client et le
+  // prestataire concernés rejoignent la conversation sans avoir à saisir d’ID.
+  if (requestId) {
+    const people = await query<{ id: number }[]>(
+      `SELECT client_user_id AS id FROM service_requests WHERE id = ?
+       UNION SELECT assigned_agent_id FROM service_requests WHERE id = ? AND assigned_agent_id IS NOT NULL`,
+      [requestId, requestId],
+    );
+    for (const person of people) {
+      await execute(null, 'INSERT IGNORE INTO conversation_participants (conversation_id, user_id) VALUES (?, ?)', [
+        res.insertId,
+        person.id,
+      ]);
+    }
+  }
+  if (missionId) {
+    const people = await query<{ id: number }[]>(
+      `SELECT client_user_id AS id FROM missions WHERE id = ?
+       UNION SELECT provider_user_id FROM missions WHERE id = ? AND provider_user_id IS NOT NULL`,
+      [missionId, missionId],
+    );
+    for (const person of people) {
+      await execute(null, 'INSERT IGNORE INTO conversation_participants (conversation_id, user_id) VALUES (?, ?)', [
+        res.insertId,
+        person.id,
+      ]);
+    }
+  }
+
   for (const pid of input.participantPublicIds ?? []) {
     const u = await queryOne<{ id: number }>('SELECT id FROM users WHERE public_id = ?', [pid]);
     if (!u) throw AppError.notFound(`Participant introuvable: ${pid}`);
@@ -217,6 +257,23 @@ export async function createConversation(
     );
   }
 
+  // Demande de commande produit : l'agent en charge du dossier (centre d'appels)
+  // rejoint la conversation pour que le traitement passe obligatoirement par lui.
+  if (input.includeSupportAgent) {
+    const agents = await query<{ id: number }[]>(
+      `SELECT DISTINCT u.id FROM users u
+       JOIN user_roles ur ON ur.user_id = u.id
+       JOIN roles r ON r.id = ur.role_id
+       WHERE r.is_internal = 1 AND r.code IN ('agent_call', 'supervisor_call') AND u.status = 'active'`,
+    );
+    for (const agent of agents) {
+      await execute(null, 'INSERT IGNORE INTO conversation_participants (conversation_id, user_id) VALUES (?, ?)', [
+        res.insertId,
+        agent.id,
+      ]);
+    }
+  }
+
   if (input.initialMessage?.trim()) {
     await execute(null, 'INSERT INTO messages (conversation_id, sender_id, body) VALUES (?, ?, ?)', [
       res.insertId,
@@ -225,11 +282,37 @@ export async function createConversation(
     ]);
   }
 
+  // Notification des destinataires : vendeur concerné et agent du dossier.
+  if (input.notifyParticipants) {
+    const recipients = await query<{ id: number }[]>(
+      'SELECT user_id AS id FROM conversation_participants WHERE conversation_id = ?',
+      [res.insertId],
+    );
+    for (const person of recipients) {
+      if (person.id === actor.id) continue;
+      await notify({
+        userId: person.id,
+        event: 'conversation.created',
+        title: input.subject.slice(0, 160),
+        body: (input.initialMessage ?? input.subject).slice(0, 500),
+      });
+    }
+  }
+
+  await audit({
+    actorId: actor.id,
+    actorLabel: actor.publicId,
+    action: 'conversation.created',
+    entityType: 'conversation',
+    entityId: convPublicId,
+    context: { subject: input.subject, requestPublicId: input.requestPublicId ?? null, missionPublicId: input.missionPublicId ?? null },
+  });
+
   return { publicId: convPublicId, subject: input.subject };
 }
 
 export async function listConversations(actor: Actor) {
-  return query(
+  const rows = await query(
     `SELECT c.public_id, c.subject, c.created_at,
             m.public_id AS mission_public_id, r.public_id AS request_public_id,
             (SELECT COUNT(*) FROM messages msg WHERE msg.conversation_id = c.id) AS message_count
@@ -240,18 +323,22 @@ export async function listConversations(actor: Actor) {
      ORDER BY c.id DESC LIMIT 100`,
     [actor.id],
   );
+  return toCamel(rows);
 }
 
 export async function listMessages(actor: Actor, convPublicId: string) {
   const conv = await getConversation(actor.id, convPublicId);
   const canSeeInternal = isAgent(actor);
-  return query(
-    `SELECT msg.id, msg.body, msg.is_internal, msg.created_at, u.public_id AS sender_public_id
+  const rows = await query(
+    `SELECT msg.id, msg.body, msg.is_internal, msg.created_at, msg.edited_at,
+            (msg.sender_id = ? AND msg.created_at > NOW() - INTERVAL 10 MINUTE) AS is_editable,
+            u.public_id AS sender_public_id
      FROM messages msg LEFT JOIN users u ON u.id = msg.sender_id
      WHERE msg.conversation_id = ? ${canSeeInternal ? '' : 'AND msg.is_internal = 0'}
      ORDER BY msg.id`,
-    [conv.id],
+    [actor.id, conv.id],
   );
+  return toCamel(rows);
 }
 
 export async function postMessage(actor: Actor, convPublicId: string, body: string, internal = false) {
@@ -285,13 +372,128 @@ export async function postMessage(actor: Actor, convPublicId: string, body: stri
   if (internal && !isAgent(actor)) {
     throw AppError.forbidden('Les notes internes sont réservées aux agents');
   }
-  await execute(null, 'INSERT INTO messages (conversation_id, sender_id, body, is_internal) VALUES (?, ?, ?, ?)', [
+  const inserted = await execute(null, 'INSERT INTO messages (conversation_id, sender_id, body, is_internal) VALUES (?, ?, ?, ?)', [
     conv.id,
     actor.id,
     body,
     internal ? 1 : 0,
   ]);
-  return { conversationPublicId: convPublicId, sent: true };
+
+  // Notification réelle de chaque destinataire (client ↔ vendeur ↔ agent).
+  if (!internal) {
+    const convInfo = await queryOne<{ subject: string }>('SELECT subject FROM conversations WHERE id = ?', [conv.id]);
+    const recipients = await query<{ id: number }[]>(
+      'SELECT user_id AS id FROM conversation_participants WHERE conversation_id = ? AND user_id <> ?',
+      [conv.id, actor.id],
+    );
+    for (const person of recipients) {
+      await notify({
+        userId: person.id,
+        event: 'message.received',
+        title: `Nouveau message — ${convInfo?.subject ?? 'Conversation'}`.slice(0, 160),
+        body: body.trim().slice(0, 500),
+      });
+    }
+  }
+  await audit({
+    actorId: actor.id,
+    actorLabel: actor.publicId,
+    action: 'message.posted',
+    entityType: 'conversation',
+    entityId: convPublicId,
+    context: { messageId: inserted.insertId, internal },
+  });
+  return { conversationPublicId: convPublicId, sent: true, id: inserted.insertId };
+}
+
+/**
+ * Modification d'un message pendant les 10 minutes suivant son envoi.
+ * Seul l'auteur peut modifier son propre message ; la fenêtre est vérifiée en
+ * base (NOW() - INTERVAL 10 MINUTE) pour ne pas dépendre de l'horloge du client.
+ */
+export async function editMessage(
+  actor: Actor,
+  convPublicId: string,
+  messageId: number,
+  body: string,
+) {
+  const clean = body?.trim();
+  if (!clean) throw AppError.validation('Le message ne peut pas être vide');
+  if (!Number.isInteger(messageId) || messageId <= 0) throw AppError.badRequest('Message invalide');
+  if (!actor.permissions.has('message.participate')) {
+    throw AppError.forbidden('Permission de messagerie manquante');
+  }
+
+  const conv = await getConversation(actor.id, convPublicId);
+  const message = await queryOne<{ id: number; sender_id: number | null; created_at: Date }>(
+    'SELECT id, sender_id, created_at FROM messages WHERE id = ? AND conversation_id = ?',
+    [messageId, conv.id],
+  );
+  if (!message) throw AppError.notFound('Message introuvable');
+  if (message.sender_id !== actor.id) {
+    throw AppError.forbidden('Vous ne pouvez modifier que vos propres messages');
+  }
+
+  const result = await execute(
+    null,
+    `UPDATE messages SET body = ?, edited_at = NOW()
+     WHERE id = ? AND sender_id = ? AND conversation_id = ?
+       AND created_at > NOW() - INTERVAL 10 MINUTE`,
+    [clean, messageId, actor.id, conv.id],
+  );
+  if (result.affectedRows === 0) {
+    throw AppError.invalidTransition('Le délai de modification de 10 minutes est dépassé');
+  }
+
+  await audit({
+    actorId: actor.id,
+    actorLabel: actor.publicId,
+    action: 'message.edited',
+    entityType: 'conversation',
+    entityId: convPublicId,
+    context: { messageId },
+  });
+
+  return { id: messageId, body: clean, edited: true };
+}
+
+/**
+ * Suppression d'un message déjà envoyé par son auteur.
+ * La suppression est définitive côté conversation, mais l'opération reste
+ * journalisée dans l'audit de la plateforme.
+ */
+export async function deleteMessage(actor: Actor, convPublicId: string, messageId: number) {
+  if (!Number.isInteger(messageId) || messageId <= 0) throw AppError.badRequest('Message invalide');
+  if (!actor.permissions.has('message.participate')) {
+    throw AppError.forbidden('Permission de messagerie manquante');
+  }
+
+  const conv = await getConversation(actor.id, convPublicId);
+  const message = await queryOne<{ id: number; sender_id: number | null }>(
+    'SELECT id, sender_id FROM messages WHERE id = ? AND conversation_id = ?',
+    [messageId, conv.id],
+  );
+  if (!message) throw AppError.notFound('Message introuvable');
+  if (message.sender_id !== actor.id) {
+    throw AppError.forbidden('Vous ne pouvez supprimer que vos propres messages');
+  }
+
+  await execute(null, 'DELETE FROM messages WHERE id = ? AND conversation_id = ? AND sender_id = ?', [
+    messageId,
+    conv.id,
+    actor.id,
+  ]);
+
+  await audit({
+    actorId: actor.id,
+    actorLabel: actor.publicId,
+    action: 'message.deleted',
+    entityType: 'conversation',
+    entityId: convPublicId,
+    context: { messageId },
+  });
+
+  return { id: messageId, deleted: true };
 }
 
 /* ------------------------------ Notifications (§14) ------------------------------ */
@@ -320,4 +522,26 @@ export async function markDelivered(actor: Actor, notificationId: number) {
   ]);
   if (!existing) throw AppError.notFound('Notification introuvable');
   return { id: notificationId, status: existing.status };
+}
+
+/** Tout marquer comme lu : les notifications non lues passent à « delivered » (interface 01/11). */
+export async function markAllDelivered(actor: Actor) {
+  const res = await execute(
+    null,
+    `UPDATE notifications SET status = 'delivered'
+     WHERE user_id = ? AND status IN ('prepared','sent')`,
+    [actor.id],
+  );
+  return { marked: res.affectedRows };
+}
+
+/** Supprimer UNE de MES notifications (corbeille du panneau de notifications, 01/11). */
+export async function deleteNotification(actor: Actor, notificationId: number) {
+  const existing = await queryOne<{ id: number }>(
+    'SELECT id FROM notifications WHERE id = ? AND user_id = ?',
+    [notificationId, actor.id],
+  );
+  if (!existing) throw AppError.notFound('Notification introuvable');
+  await execute(null, 'DELETE FROM notifications WHERE id = ? AND user_id = ?', [notificationId, actor.id]);
+  return { deleted: true, id: notificationId };
 }

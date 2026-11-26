@@ -1,0 +1,155 @@
+RÃ©ajustement et amÃ©lioration
+I. ProblÃ¨mes rencontrÃ©s lors de la journÃ©e texte de lâ€™application, chaque acteur avec leurs anomalies
+I. Espace dâ€™administrateur 1. ImpossibilitÃ© Ã  lâ€™administrateur de voir les commandes du call center (de voir tout lâ€™ensemble des opÃ©rations dÃ©taillÃ© du call center 2. Iâ  mpossibilitÃ© de voir lâ€™historique de tout lâ€™ensemble de lâ€™entreprise All business les dÃ©tails de la plate-forme 3. â ImpossibilitÃ© de faire apparaÃ®tre un nouvelle acteur parmi les anciens a lâ€™enregistrement 4. â ImpossibilitÃ© de voir les abonnements prise par les acteurs (entreprise et tiers) et ajouter les procÃ©dures dâ€™abonnement et les exigences mais câ€™est nous qui donnant les exigeants 5. â ImpossibilitÃ© de liÃ© un acteur Ã  un service Ã  sa crÃ©ation (ex: Entreprise BTP et liÃ© Ã  son domaine) 6. â ImpossibilitÃ© de voir par dÃ©tail chaque mouvement et option liÃ© aux agents call center et aux acteurs, aux clients et aux administrateurs (les Ã©changes entre tout le monde) 7. lâ  â€™administrateur nâ€™a pas la possibilitÃ© de publier une information dans lâ€™application afin que tout le monde puisse voir, pas moyen dâ€™envoyer un message Ã  un acteur ou client ou mÃªme un call center 8. Iâ  l nâ€™arrive pas Ã  sanctionner un client ou un acteur
+
+9. Nâ  â€™arrive pas sanctionner un call center ou Ã  prendre la main lÃ  oÃ¹ le call center est bloquÃ© 10. â Nâ€™a pas la possibilitÃ© dâ€™ajouter un autre administrateur. Limite 5 administrateur et peux donner accÃ¨s total ou partiel Ã  un autre administrateur
+NB: Nous vous recommandons de donner aussi Ã  lâ€™administrateur la possibilitÃ© de :
+ïƒ˜ De diviser les secteurs par agent call center Ex: Secteur BTP â€”-> Vann
+Secteur agriculture â€”-> Yann Et dâ€™attribuer mÃªme un agent center Ã  des sous catÃ©gories.
+ïƒ˜ LiÃ© un acteur Ã  son secteur a lâ€™inscription ïƒ˜ Et rien ne doit Ãªtre cachÃ© Ã  lâ€™administrateur
+II. Acteur 1. A lâ€™enregistrement lâ€™acteur ne peut pas donner des renseignements de son entreprise ( ni zone demande couverture, ni produit proposer, ni documentation de lâ€™entreprise, ni piÃ¨ces dâ€™authentification de lâ€™entreprise, ni rien concernant lâ€™entreprise), a Ã©largir 2. Lâ€™acteur ne peut pas voir une demande qui lui concerne et son produit dans son espace 3. Lâ€™acteur ne peut pas voir le cheminement de sa commande dans son espace 4. Lâ€™acteur ne peut rien valider concernant sa commande encore moins financiÃ¨rement 5. Et nâ€™a pas moyen de discuter avec lâ€™administrateur pour lâ€™ajout de nouveaux services, images, etc. (espace discussion entre call center avec tout le monde : client, acteur, administrateur, et un autre call center Acteur avec : administrateur et call center.
+
+Administrateur avec tout le monde 6. lâ€™acteur ne peut pas gÃ©rer son espace
+III. Client 1. Apres lâ€™enregistrement le client ne peut pas mettre sa photo de profil (aprÃ¨s lâ€™enregistrement) mais son adresse et sa ville a lâ€™enregistrement son obligatoire (important) 2. aâ  prÃ¨s enregistrement le client Ã  la dÃ©connexion dans lâ€™application ne peut revenir que sâ€™il dÃ©sinstalle lâ€™application
+IV. Agent call center 1. Ne reÃ§ois aucune demande dans son espace de travail 2. â Nâ€™arrive pas Ã  avoir plus de dÃ©tails et dâ€™informations sur le client et lâ€™acteur
+V. Application 1. Il doit couvrir toutes les zones et villes du territoire national (client et acteur) obligatoire vraiment obligatoire 2. La discussion entre le call center et lâ€™acteur, le client arrive Ã  le lire (interdit) 3. A la commande dâ€™un service lâ€™application ne demande pas lâ€™adresse du client et la zone de couverture de lâ€™acteur (point noire ou Brazzaville et dâ€™autres zones) obligatoire 4. La partie du budget doit Ãªtre obligatoire et bien visite dans les Ã©tapes dâ€™une commande et doit Ãªtre un champ obligatoire avant de passer Ex: zones ou villes du client â€”> lieu â€”> adresse â€”> tÃ©lÃ©phone â€”> commentaire â€”> budget. (Champ obligatoire Ã  renseigner) et garde le cheminement des Ã©tapes rÃ©alisÃ© et ceux qui sont Ã  remplir dans le commande
+
+ï‚· INNOVATION ET AMELIORATION
+Ajouter toutes ses options
+1. Nâ  om de lâ€™option : Projet intÃ©grÃ© Dans la structure les secteurs sont segmentÃ©s et diversifiÃ©s mais le client dit < jâ€™ai un projet et il explique son projet dans lâ€™ensemble Ã©tape par Ã©tape > et All Business qui va rassembler tous les acteurs pour rÃ©aliser son projet NB : Toujours espaces discussions pour que le call center donne au client le montant de la rÃ©alisation du projet et les restes et toujours discussion entre call center et tous les acteurs concernÃ©s Ex: je veux construire une maison de R2 avec des espaces dans chaque piÃ¨ce, chaque appartement doit avoir tout Ã  lâ€™intÃ©rieur.
+Question ? 1. Quelle sont les acteurs qui font prester ? 2. Et combien de secteur et sous-catÃ©gorie vont rentrer en jeux ? Câ€™est un projet global qui nâ€™a pas de dÃ©tails et lâ€™entreprise lui fournit tout ce dont il a besoin pour rÃ©aliser son projet NB: son budget est obligatoire
+II. INSCRIPTION
+A. CLIENT í ½í±‰ Objectif : Identifier clairement la personne + localiser + sÃ©curiser âœ… INFORMATIONS DE BASE (OBLIGATOIRE)
+ï‚· Nom complet
+
+ï‚· NumÃ©ro de tÃ©lÃ©phone (OTP obligatoire) ï‚· Email (optionnel mais recommandÃ©) ï‚· Mot de passe sÃ©curisÃ©
+í ½í³ LOCALISATION (CRUCIAL) ï‚· Pays (par dÃ©faut : Congo) ï‚· Ville (Brazzaville, Pointe-Noire ; etcâ€¦) ï‚· Quartier / Zone ï‚· Adresse prÃ©cise
+í ½í²¡ crucial pour une livraison ou une opÃ©ration : ï‚· Livraison ï‚· Prestation ï‚· GÃ©olocalisation
+IDENTITÃ‰ (SÃ‰CURITÃ‰) ï‚· Type de piÃ¨ce (CNI / passeport) ï‚· Contact secondaire ï‚· Moyens de paiement prÃ©fÃ©rÃ©s
+B. INSCRIPTION ENTREPRISE ET TIERS (ACTEUR) í ½í±‰ Objectif : Valider une vraie entreprise + crÃ©dibilitÃ© + traÃ§abilitÃ© í ¼í¿¢ IDENTITÃ‰ ENTREPRISE
+ï‚· Nom de lâ€™entreprise ï‚· Date de crÃ©ation
+í ½í³ LOCALISATION ï‚· Ville
+
+ï‚· Zone dâ€™intervention (trÃ¨s important) ï‚· Adresse siÃ¨ge í ½í³ CONTACT ï‚· TÃ©lÃ©phone principal ï‚· Email pro ï‚· WhatsApp
+ACTIVITÃ‰ ï‚· Secteur (BTP, agricultureâ€¦) ï‚· Sous-catÃ©gories ï‚· Services proposÃ©s
+í ½í´ QUESTIONS DE SÃ‰CURITÃ‰ INTELLIGENTES í ½í±‰ Ã€ poser Ã  tous : í ½í´’ QUESTIONS
+ï‚· Confirmez-vous que vos informations sont exactes ? ï‚· Acceptez-vous les conditions de la plateforme ? ï‚· Autorisez-vous la vÃ©rification de vos donnÃ©es ?
+II. DASHBOARD BANQUE La RÃ©conciliation FinanciÃ¨re permet de vÃ©rifier et dâ€™aligner en temps rÃ©el les soldes entre lâ€™application et le compte bancaire de lâ€™entreprise. Chaque opÃ©ration (dÃ©pÃ´t, retrait, commission) est tracÃ©e, comparÃ©e et validÃ©e afin de garantir une parfaite cohÃ©rence financiÃ¨re et une transparence totale.
+í ½í²¡ Version simple :
+
+â€œCette option permet de vÃ©rifier que lâ€™argent dans lâ€™application correspond exactement Ã  celui de la banque.â€
+A. COMMENT Ã‡A FONCTIONNE (TRÃˆS IMPORTANT)
+PRINCIPE í ½í±‰ 2 mondes : * í ½í²» Application * í ¼í¿¦ Banque í ½í±‰ Objectif : í ½í²¡ les rendre IDENTIQUES í ½í´ PROCESSUS 1. ENREGISTREMENT AUTOMATIQUE Chaque opÃ©ration :
+ï‚· DÃ©pÃ´t ï‚· Retrait ï‚· Commission Effecteur Ã  la banque est enregistrÃ©e dans lâ€™App
+2. SAISIE BANCAIRE í ½í±‰ Quand tu dÃ©poses ou retires Ã  la banque :
+ï‚· tu enregistres dans lâ€™App ï‚· reÃ§u gÃ©nÃ©rÃ© (Obligatoirement)
+3. COMPARAISON í ½í±‰ lâ€™App calcule :
+ï‚· solde App
+
+= ï‚· solde banque
+4. INDICATEUR VISUEL í ½í±‰ Dans ton Dashboard : â€œAlignÃ©â€ â€œÃ‰cart dÃ©tectÃ©â€
+5. INDICATEUR FINANCIER (IMPORTANT) FORMULE í ½í²¡ Ã‰cart = Solde Banque â€“ Solde Application í ¼í¾¯ INTERPRÃ‰TATION
+o 0 = parfait o positif = trop dâ€™argent en banque o nÃ©gatif = manque
+6. COMMENT Lâ€™AFFICHER DANS Lâ€™APP í ½í´¥ DASHBOARD í ½í±‰ Exemple :
+ï‚· Solde Application : 5 000 000 FCFA ï‚· Solde Banque : 9 000 000 FCFA ï‚· Ã‰cart : +4 000 000 FCFA Mais nous souhaitons que vous crÃ©ez une espaces dÃ©dier Ã§a; elle se reprÃ©sentera comme suit Total montant validÃ© + Commission + Banque (montant banque rÃ©el=banque application virtuel) Obligatoire í ½íº¨ ALERTE í ½í±‰ Si Ã©cart â‰  0 :
+
+ï‚· notification ï‚· blocage possible
+SÃ‰CURITÃ‰ ULTRA
+í ½í´’ RÃˆGLES ï‚· âœ” Aucune opÃ©ration sans reÃ§u ï‚· âœ” Aucune modification sans trace ï‚· âœ” Double validation ï‚· âœ” Journal obligatoire
+PREUVES í ½í±‰ Chaque opÃ©ration a :
+ï‚· ID ï‚· ReÃ§u ï‚· Signature
+í ½í±‘ 7. OPTION BONUS (TRÃˆS PUISSANTE) í ½í³ˆ HISTORIQUE DE RÃ‰CONCILIATION í ½í±‰ On peux voir :
+ï‚· Quand il y avait des Ã©carts ï‚· Qui a corrigÃ© ï‚· Pourquoi
+I. PUBLICITÃ‰ MODULE PUBLICITÃ‰ (STRUCTURE PRO) í ¼í¾¯ Nom recommandÃ© : í ½í±‰ â€œEspace Promotionâ€
+
+Ou í ½í±‰ â€œBusiness Adsâ€
+FONCTIONNEMENT Entreprises peuvent :
+ï‚· Publier une publicitÃ© ï‚· Choisir durÃ©e ï‚· Payer
+í ½í³Š TYPES DE PUB 1. BanniÃ¨re simple
+ïƒ˜ Visible dans lâ€™App 2. Mise en avant
+ïƒ˜ Entreprise mise en top 3. Pub ciblÃ©e
+ïƒ˜ Selon secteur
+í ½í²° TARIFICATION (ADAPTÃ‰E AU CONGO) ïƒ˜ 1 jour â†’ 2 000 FCFA ïƒ˜ 7 jours â†’ 10 000 FCFA ïƒ˜ 30 jours â†’ 30 000 FCFA
+ï‚· Ajustable selon le vouloir de lâ€™entreprise í ½í´ CONTRÃ”LE (TRÃˆS IMPORTANT) On dois :
+ïƒ˜ Valider chaque pub ïƒ˜ Refuser contenu douteux ïƒ˜ Limiter le nombre (câ€™est lâ€™entreprise qui limite le nombre de
+publicitÃ© Ã  publier)
+
+ï¶ AUTOMATISATION PUB lâ€™App :
+ïƒ˜ publie automatiquement (par lâ€™administrateur ou le 2e administrateur)
+ïƒ˜ supprime Ã  expiration ïƒ˜ calcule durÃ©e ïƒ˜ affiche statistiques ïƒ˜ IntÃ©grer cet argent dans le capital de lâ€™entreprise par calcul
+automatique
+ï¶ COMBINAISON DES REVENUS On crÃ©es :
+ï‚· Cash rapide (commissions) ï‚· Cash stable (abonnements) ï‚· Cash scalable (publicitÃ©)
+í ½í²¡modÃ¨le solide Ce systÃ¨me devient :
+âœ” Plateforme de services âœ” Plateforme financiÃ¨re âœ” Plateforme publicitaire
+CE QUâ€™IL FAUT AJOUTER POUR UNE TRAÃ‡ABILITÃ‰ TOTALE Objectif : Aucune transaction ne doit Ãªtre contestable II. RECU POUR CHAQUE OPERATION
+
+í ½í´ A. ID UNIQUE OBLIGATOIRE Chaque opÃ©ration doit avoir : í ½í±‰ ID transaction unique (automatique) Ex : AB-2026-000123 âœ” Permet de retrouver nâ€™importe quelle opÃ©ration en 2 secondes âœ” Indispensable en cas de litige
+í ½íµ“ B. HORODATAGE COMPLET Pas juste la date. í ½í±‰ Tu dois enregistrer :
+ï‚· date ï‚· heure ï‚· minute ï‚· seconde âœ” Preuve incontestable âœ” Evite manipulation
+MODULE 1 : VALIDATION INTELLIGENTE (CALL CENTER) í ½í´ Ã‰tape obligatoire AVANT validation : í ½í±‰ 3 questions de contrÃ´le (anti-erreur) : 1. Le montant payÃ© est-il correct ? 2. Le service livrÃ© correspond-il Ã  la demande ? 3. Le client confirme-t-il la transaction ? âœ” Si OUI â†’ validation âœ” Si NON â†’ blocage
+
+í ½í²° AprÃ¨s validation : Automatique :
+ï‚· Calcul du montant ï‚· Calcul du pourcentage ï‚· RÃ©partition
+ï‚§ GÃ©nÃ©ration automatique : ReÃ§u avec :
+ï‚· Nom client ï‚· Nom entreprise ï‚· Nom agent ï‚· Montant ï‚· Commission ï‚· Date / heure ï‚· ID transaction
+í ½í´ G. HISTORIQUE NON MODIFIABLE í ½í±‰ TrÃ¨s important :
+ï‚· aucune suppression possible ï‚· toute modification = trace enregistrÃ©e âœ” empÃªche fraude interne
+ï‚§ H. REÃ‡U AVEC QR CODE í ½í±‰ Le reÃ§u contient :
+ï‚· ID ï‚· infos ï‚· QR code âœ” Scan = accÃ¨s Ã  la transaction
+
+LOGS COMPLETS í ½í±‰ Enregistrer :
+ï‚· Qui a fait quoi ï‚· Quand ï‚· Depuis quel appareil âœ” SÃ©curitÃ© maximale
+âš– EN CAS DE RÃ‰CLAMATION í ½í±‰ On doit pouvoir sortir :
+ï‚· ID transaction ï‚· reÃ§u ï‚· enregistrement ï‚· historique ï‚· validation í ½í±‰ En moins de 2 minutes.
+í ½í´¥ BONUS ULTRA PUISSANT í ½í±‰ Score de confiance : Pour :
+ï‚· clients ï‚· entreprises ï‚· agents âœ” basÃ© sur : ï‚· historique ï‚· litiges ï‚· performance
+í ½íº€ PROCHAINE Ã‰TAPE (DÃ‰VELOPPEMENT COMPLET)
+
+ï‚§ MODULE GLOBAL : â€œSYSTÃˆME CENTRAL DE CONTRÃ”LEâ€ í ½í´µ Ã‰TAPE 1 : ENTRÃ‰E PROJET
+ï‚· client crÃ©e demande ï‚· infos enregistrÃ©es
+í ½í´µ Ã‰TAPE 2 : TRAITEMENT ï‚· call center analyse ï‚· assigne acteurs
+í ½í´µ Ã‰TAPE 3 : EXÃ‰CUTION ï‚· service rÃ©alisÃ© ï‚· preuves collectÃ©es
+í ½í´µ Ã‰TAPE 4 : VALIDATION ï‚· 3 questions ï‚· validation client ï‚· validation agent
+í ½í´µ Ã‰TAPE 5 : CALCUL AUTOMATIQUE ï‚· montant ï‚· commission ï‚· rÃ©partition
+í ½í´µ Ã‰TAPE 6 : GÃ‰NÃ‰RATION REÃ‡U ï‚· PDF ï‚· QR code ï‚· ID unique
+
+ï‚· Nom client ï‚· Nom entreprise ï‚· Nom agent ï‚· Montant ï‚· Commission ï‚· Date / heure ï‚· ID transaction
+í ½í´µ Ã‰TAPE 7 : MISE Ã€ JOUR DASHBOARD ï‚· agent ï‚· acteur ï‚· admin
+í ½í´µ Ã‰TAPE 8 : ARCHIVAGE ï‚· base sÃ©curisÃ©e ï‚· non modifiable
+í ½í´µ Ã‰TAPE 9 : JOURNAL JOURNALIER (Obligatoire) ï‚· export PDF ï‚· impression ï‚· total ï‚· toutes les transactions ï‚· total encaissÃ© ï‚· commissions ï‚· erreurs Ã©ventuelles
+í ½í±‰ Phrase forte : â€œChaque opÃ©ration est tracÃ©e, horodatÃ©e, validÃ©e et archivÃ©e avec des preuves vÃ©rifiables. Aucune transaction ne peut Ãªtre modifiÃ©e ou contestÃ©e sans trace.â€
+
+SystÃ¨me avec : Tu as : âœ” TraÃ§abilitÃ© totale âœ” SÃ©curitÃ© maximale âœ” CrÃ©dibilitÃ© professionnelle âœ” SystÃ¨me anti-fraude
+MODULE 2 : SYSTÃˆME DE POURCENTAGE DYNAMIQUE âš™ Fonctionnement : Lâ€™admin peut dÃ©finir :
+ï‚· par secteur ï‚· par sous-catÃ©gorie ï‚· par tranche de montant
+í ½í³Š Exemple structurÃ© : BTP :
+ï‚· 0 â€“ 100K â†’ 10% ï‚· 100K â€“ 500K â†’ 15% ï‚· 500K+ â†’ 20% Ce que doit faire lâ€™App : í ½í±‰ dÃ©tecter automatiquement : ï‚· secteur ï‚· sous-catÃ©gorie ï‚· montant í ½í±‰ appliquer le bon taux í ½í±‰ calculÃ© en temps rÃ©el
+
+MODULE 3 : SYSTÃˆME DE PERFORMANCE í ½í³Š Pour CALL CENTER :
+ï‚· nombre de dossiers traitÃ©s ï‚· rapiditÃ© ï‚· chiffre gÃ©nÃ©rÃ© ï‚· commissions ï‚· taux de rÃ©ussite ï‚· litiges
+í ½í³Š Pour ACTEURS (entreprises) : ï‚· nombre de projets ï‚· chiffre gÃ©nÃ©rÃ© ï‚· satisfaction client ï‚· litiges ï‚· dÃ©lai dâ€™exÃ©cution
+Dashboard admin : í ½í±‰ Classement automatique :
+ï‚· meilleur agent ï‚· meilleur acteur ï‚· moins performant
+âš  RISQUES Ã€ ANTICIPER âŒ Erreurs de calcul â†’ perte dâ€™argent âŒ Fraude interne âŒ Surcharge technique âŒ ComplexitÃ© pour utilisateurs
+
+í ½í»¡ï¸ SOLUTIONS âœ” Logs de toutes les actions âœ” Validation obligatoire âœ” Historique non modifiable âœ” SystÃ¨me de vÃ©rification double
+Module 3 : Option Corbeille de projet (Ã  ajouter) Le client nous donne un projet en dÃ©sordre et un cabinet ou un conseiller stratÃ©gique lui faire un business plan dÃ©taillÃ© avec tout + un guide dÃ©dier
+NB : Pour les options a ajoutÃ© si vous avez des noms techniques plus simples pour une comprÃ©hension facile de lâ€™option Sâ€™ajoute un onglet Mode dâ€™emploi ou chaque option (toutes les options) de la plate-forme sont expliquÃ© avec leurs rÃ´les pour faciliter le quotidien des prospects et des acteurs.
+Module 4 : 1. Ordre de mission envoyÃ© par lâ€™administrateur Le processus pourrait Ãªtre : Client â†’ Administrateur ALL BUSINESS â†’ Prestataire Lâ€™administrateur crÃ©e un Ordre de Mission Ã©lectronique contenant :
+ïƒ˜ NumÃ©ro de mission ïƒ˜ Date ïƒ˜ Nom du client ïƒ˜ CoordonnÃ©es ïƒ˜ Nom du prestataire
+
+ïƒ˜ Description dÃ©taillÃ©e de la demande du client ïƒ˜ Photos ou documents joints (si nÃ©cessaire) ïƒ˜ Budget convenu ïƒ˜ DurÃ©e estimÃ©e ïƒ˜ Adresse dâ€™intervention ïƒ˜ Conditions particuliÃ¨res ïƒ˜ Commission ALL BUSINESS (si elle est communiquÃ©e au
+prestataire) ïƒ˜ Signature Ã©lectronique de lâ€™administrateur
+2. Fiche dâ€™apprÃ©ciation envoyÃ©e au client
+Ã€ la fin de la mission, le client reÃ§oit automatiquement une fiche dans son espace. Il Ã©value le prestataire sur diffÃ©rents critÃ¨res. Les rÃ©sultats sont enregistrÃ©s dans la base de donnÃ©es et alimentent le score du prestataire.
+Version PDF Une fois le questionnaire validÃ©, lâ€™application gÃ©nÃ¨re automatiquement un PDF horodatÃ© reprenant :
+ïƒ˜ les rÃ©ponses du client ; ïƒ˜ la date et lâ€™heure ; ïƒ˜ le numÃ©ro de mission ; ïƒ˜ le nom du prestataire ; ïƒ˜ le nom du client ; ïƒ˜ un identifiant unique du document.
+Le client peut lâ€™imprimer sâ€™il le souhaite.
+
+ALL BUSINESS conserve Ã©galement une copie numÃ©rique.
+Une troisiÃ¨me Ã©tape AprÃ¨s lâ€™Ã©valuation, lâ€™administrateur clÃ´ture officiellement la mission. Le statut passe automatiquement Ã  : Mission terminÃ©e et archivÃ©e. Ã€ partir de ce moment :
+ïƒ˜ les paiements sont finalisÃ©s ; ïƒ˜ les commissions sont calculÃ©es ; ïƒ˜ le score du prestataire est mis Ã  jour ; ïƒ˜ les statistiques de lâ€™entreprise sont actualisÃ©es ; ïƒ˜ le dossier devient consultable en cas de litige ou dâ€™audit.
+NB : All Business souhaite que toutes ces modifications soient ajoutÃ©es dans la nouvelle version conforment aux lois et procÃ©dure appliquÃ©e dans notre Ã©tat donc la mise en application de ses diffÃ©rents ajouts (ancienne option arranger et nouvelles) vous nous Ã©pargnerai beaucoup de problÃ¨mes juridique et comptable
+
+

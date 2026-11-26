@@ -9,6 +9,7 @@ export const ACCOUNT_TYPES = [
   'third_party',
   'provider',
   'internal',
+  'vendeur',
 ] as const;
 export type AccountType = (typeof ACCOUNT_TYPES)[number];
 
@@ -46,6 +47,21 @@ export const MISSION_STATUSES = [
   'cancelled',
 ] as const;
 export type MissionStatus = (typeof MISSION_STATUSES)[number];
+
+export const MISSION_STATUS_LABELS: Record<typeof MISSION_STATUSES[number], string> = {
+  draft_order: 'Brouillon',
+  order_sent: 'Ordre envoyé',
+  accepted: 'Accepté — acompte en attente',
+  refused: 'Refusé',
+  deposit_pending: 'Acompte non confirmé',
+  in_progress: 'En cours',
+  on_hold: 'En attente',
+  evidence_submitted: 'Preuves déposées',
+  awaiting_client_confirmation: 'Confirmations en attente',
+  completed: 'Terminée',
+  closed: 'Clôturée',
+  cancelled: 'Annulée',
+};
 
 export const PAYMENT_STATUSES = [
   'initiated',

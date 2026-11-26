@@ -78,6 +78,8 @@ supportRouter.post(
       missionPublicId: z.string().min(3).max(40).optional(),
       initialMessage: z.string().trim().max(5000).optional(),
       participantPublicIds: z.array(z.string().min(3).max(40)).max(10).optional(),
+      includeSupportAgent: z.boolean().optional(),
+      notifyParticipants: z.boolean().optional(),
     }),
   ),
   async (req, res) => {
@@ -104,6 +106,28 @@ supportRouter.post(
   },
 );
 
+/** DELETE /api/v1/support/conversations/:publicId/messages/:messageId — supprimer son message. */
+supportRouter.delete('/conversations/:publicId/messages/:messageId', async (req, res) => {
+  ok(res, await service.deleteMessage(actor(req), req.params.publicId, Number(req.params.messageId)));
+});
+
+/** PATCH /api/v1/support/conversations/:publicId/messages/:messageId — modification pendant 10 minutes. */
+supportRouter.patch(
+  '/conversations/:publicId/messages/:messageId',
+  validate(z.object({ body: z.string().trim().min(1).max(5000) })),
+  async (req, res) => {
+    ok(
+      res,
+      await service.editMessage(
+        actor(req),
+        req.params.publicId,
+        Number(req.params.messageId),
+        req.body.body,
+      ),
+    );
+  },
+);
+
 /* ------------------------------ Notifications ------------------------------ */
 
 /** GET /api/v1/notifications — mes notifications (§14). */
@@ -126,4 +150,14 @@ notificationsRouter.get(
 /** POST /api/v1/notifications/:id/delivered — accusé de réception en-app. */
 notificationsRouter.post('/:id/delivered', async (req, res) => {
   ok(res, await service.markDelivered(actor(req), Number(req.params.id)));
+});
+
+/** POST /api/v1/notifications/read-all — tout marquer comme lu (interface 01/11). */
+notificationsRouter.post('/read-all', async (req, res) => {
+  ok(res, await service.markAllDelivered(actor(req)));
+});
+
+/** DELETE /api/v1/notifications/:id — corbeille du panneau de notifications (01/11). */
+notificationsRouter.delete('/:id', async (req, res) => {
+  ok(res, await service.deleteNotification(actor(req), Number(req.params.id)));
 });

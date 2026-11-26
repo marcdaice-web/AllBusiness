@@ -9,7 +9,7 @@ import { setupTestDatabase, teardownTestDatabase } from './setup.js';
 
 const app = createApp();
 const API = '/api/v1';
-const DEV_PWD = 'DevPass!2026';
+const DEV_PWD = 'allbusiness';
 
 /** Jetons mémorisés : une seule connexion par acteur (limite de débit respectée). */
 const tokens: Record<string, string> = {};
@@ -36,12 +36,14 @@ beforeAll(async () => {
   await setupTestDatabase();
 
   tokens.admin = await login('admin@allbusiness.dev');
-  tokens.ops = await login('ops@allbusiness.dev');
   tokens.kyc = await login('kyc@allbusiness.dev');
   tokens.fin = await login('finance@allbusiness.dev');
-  tokens.val = await login('validator@allbusiness.dev');
   tokens.client = await login('client@allbusiness.dev');
   tokens.prov = await login('provider@allbusiness.dev');
+  // 29/10 : rôles ops_manager / validateur supprimés (fusion §4.13/4.14) —
+  // leurs attributions reviennent à l'administrateur principal : alias de jeton.
+  tokens.ops = tokens.admin;
+  tokens.val = tokens.admin;
 });
 
 afterAll(async () => {
@@ -58,15 +60,31 @@ describe('1. Santé, authentification et OTP', () => {
   });
 
   it('inscription + OTP canal log — le code est vérifiable (§5.1)', async () => {
+    // Un prestataire est lié à son secteur dès l'inscription (§7.2) : le schéma l'exige.
+    const [catRows] = await pool.query(
+      'SELECT id FROM service_categories WHERE status = ? ORDER BY id LIMIT 1',
+      ['active'],
+    );
+    const sectorId = (catRows as { id: number }[])[0]?.id;
+    expect(sectorId).toBeTruthy();
+
     const res = await request(app)
       .post(`${API}/auth/register`)
       .send({
         accountType: 'provider',
         firstName: 'Test',
         lastName: 'Presta',
-        email: 'presta.test@example.com',
+        // Numéro saisi avec l'indicatif : il doit être accepté (normalisation serveur).
         phone: '+242061111222',
+        email: 'presta.test@example.com',
         password: 'MotDePasse2026',
+        // Date de naissance OBLIGATOIRE pour un prestataire : 18 ans révolus exigés
+        // (contrôle identique côté formulaire — règle du 03/11).
+        profileDetails: { birthDate: '1995-04-12', country: 'Congo' },
+        providerProfile: {
+          services: 'Plomberie générale, installation et dépannage',
+          sectorId,
+        },
       });
     expect(res.status).toBe(201);
     newProviderPublicId = res.body.data.publicId;
@@ -106,8 +124,139 @@ describe('1. Santé, authentification et OTP', () => {
   it('GET /auth/me — rôles et permissions chargés depuis la base', async () => {
     const res = await request(app).get(`${API}/auth/me`).set(as('ops'));
     expect(res.status).toBe(200);
-    expect(res.body.data.roles).toContain('ops_manager');
+    // 29/10 : ops_manager a été supprimé — « ops » est désormais l'administrateur principal.
+    expect(res.body.data.roles).toContain('admin');
+    expect(res.body.data.roles).not.toContain('ops_manager');
+    // Fonctionnalités ex-4.8 conservées, portées par le rôle admin.
     expect(res.body.data.permissions).toContain('mission.create_order');
+  });
+});
+
+/* ------------------------------------------------------------------ */
+// Règles du 03/11 : téléphone par PAYS, nationalité automatique et 18 ans révolus.
+// Les MÊMES règles sont appliquées par le formulaire et par l'API (référentiel partagé).
+describe('1bis. Inscription — pays, téléphone et âge (§5.1)', () => {
+  const suffix = Date.now();
+  const base = (over: Record<string, unknown>) => ({
+    accountType: 'individual',
+    firstName: 'Test',
+    lastName: 'Pays',
+    password: 'MotDePasse2026',
+    address: '12, avenue de la Paix',
+    ...over,
+  });
+
+  it('Congo : préfixe non autorisé refusé (07 → 04, 05 ou 06 uniquement)', async () => {
+    const res = await request(app).post(`${API}/auth/register`).send(base({
+      email: `pays.bad.${suffix}@example.com`,
+      phone: '071234567',
+      country: 'Congo',
+      profileDetails: { birthDate: '1998-06-15', country: 'Congo' },
+    }));
+    expect(res.status).toBe(422);
+    expect(JSON.stringify(res.body)).toContain('04, 05 ou 06');
+  });
+
+  it('Congo : trop court → 422 puis 04 123 45 67 accepté (201)', async () => {
+    const tropCourt = await request(app).post(`${API}/auth/register`).send(base({
+      email: `pays.court.${suffix}@example.com`,
+      phone: '0612345',
+      country: 'Congo',
+      profileDetails: { birthDate: '1998-06-15', country: 'Congo' },
+    }));
+    expect(tropCourt.status).toBe(422);
+
+    const ok = await request(app).post(`${API}/auth/register`).send(base({
+      email: `pays.congo.${suffix}@example.com`,
+      phone: '04 123 45 67',
+      country: 'Congo',
+      profileDetails: { birthDate: '1998-06-15', country: 'Congo' },
+    }));
+    expect(ok.status).toBe(201);
+    const [rows] = await pool.query('SELECT phone FROM users WHERE email = ?', [`pays.congo.${suffix}@example.com`]);
+    expect((rows as { phone: string }[])[0]?.phone).toBe('041234567');
+  });
+
+  it('Gabon (8 chiffres), Cameroun (9), RDC (9-10) et RCA (8) : format propre à chaque pays', async () => {
+    const cas: Array<{ country: string; phone: string; stored: string }> = [
+      { country: 'Gabon', phone: '06 12 34 56', stored: '06123456' },
+      { country: 'Cameroun', phone: '6 99 99 99 99', stored: '699999999' },
+      { country: 'RDC', phone: '09 99 99 99 99', stored: '0999999999' },
+      { country: 'RCA', phone: '70 12 34 56', stored: '70123456' },
+    ];
+    for (const [i, c] of cas.entries()) {
+      const email = `pays.${c.country.toLowerCase()}.${suffix}.${i}@example.com`;
+      const res = await request(app).post(`${API}/auth/register`).send(base({
+        email,
+        phone: c.phone,
+        country: c.country,
+        profileDetails: { birthDate: '1998-06-15', country: c.country },
+      }));
+      expect(res.status, `${c.country} → ${JSON.stringify(res.body)}`).toBe(201);
+      const [rows] = await pool.query('SELECT phone FROM users WHERE email = ?', [email]);
+      expect((rows as { phone: string }[])[0]?.phone, c.country).toBe(c.stored);
+    }
+
+    // Un numéro congolais soumis pour le Gabon doit être refusé (règle du pays choisi).
+    const croise = await request(app).post(`${API}/auth/register`).send(base({
+      email: `pays.croise.${suffix}@example.com`,
+      phone: '0612345678',
+      country: 'Gabon',
+      profileDetails: { birthDate: '1998-06-15', country: 'Gabon' },
+    }));
+    expect(croise.status).toBe(422);
+    expect(JSON.stringify(croise.body)).toContain('gabonais');
+  });
+
+  it("date de naissance : naissance en 2009 → 422 (18 ans non atteints)", async () => {
+    const res = await request(app).post(`${API}/auth/register`).send(base({
+      email: `pays.mineur.${suffix}@example.com`,
+      phone: '061111222',
+      country: 'Congo',
+      profileDetails: { birthDate: '2009-05-05', country: 'Congo' },
+    }));
+    expect(res.status).toBe(422);
+    expect(JSON.stringify(res.body)).toContain('18 ans');
+  });
+
+  it('date de naissance : naissance en 2008 (18 ans révolus) → 201', async () => {
+    const res = await request(app).post(`${API}/auth/register`).send(base({
+      email: `pays.majeur.${suffix}@example.com`,
+      phone: '062222333',
+      country: 'Congo',
+      profileDetails: { birthDate: '2008-01-01', country: 'Congo' },
+    }));
+    expect(res.status).toBe(201);
+  });
+
+  it('entreprise : secteur d\'activité ET contact principal obligatoires', async () => {
+    const sansRien = await request(app).post(`${API}/auth/register`).send(base({
+      accountType: 'company',
+      email: `pays.societe.${suffix}@example.com`,
+      phone: '061234567',
+      businessName: 'BTP Congo SARL',
+      country: 'Congo',
+      profileDetails: { birthDate: '1985-03-03', country: 'Congo' },
+    }));
+    expect(sansRien.status).toBe(422);
+    expect(JSON.stringify(sansRien.body)).toContain("secteur d'activité");
+    expect(JSON.stringify(sansRien.body)).toContain('contact principal');
+
+    const contactInvalide = await request(app).post(`${API}/auth/register`).send(base({
+      accountType: 'company',
+      email: `pays.societe2.${suffix}@example.com`,
+      phone: '061234567',
+      businessName: 'BTP Congo SARL',
+      country: 'Congo',
+      profileDetails: {
+        birthDate: '1985-03-03',
+        country: 'Congo',
+        companyContact: '071234567',
+        companySectorId: 1,
+      },
+    }));
+    expect(contactInvalide.status).toBe(422);
+    expect(JSON.stringify(contactInvalide.body)).toContain('Contact principal');
   });
 });
 
@@ -236,13 +385,16 @@ describe('4. Mission complète : ordre, acompte (R2), exécution, clôture', () 
   });
 
   it('envoi de l ordre puis acceptation par le prestataire (§8.3–8.4)', async () => {
-    const sent = await request(app).post(`${API}/missions/${missionPublicId}/send-order`).set(as('ops'));
+    const sent = await request(app)
+      .post(`${API}/missions/${missionPublicId}/send-order`)
+      .set(as('ops'))
+      .send({ signatureName: 'Responsable des opérations' });
     expect(sent.status).toBe(200);
 
     const accepted = await request(app)
       .post(`${API}/missions/${missionPublicId}/respond`)
       .set(as('prov'))
-      .send({ decision: 'accept' });
+      .send({ decision: 'accept', signatureName: 'Prestataire Démo' });
     expect(accepted.status).toBe(200);
     expect(accepted.body.data.status).toBe('deposit_pending');
   });
@@ -802,5 +954,411 @@ describe('8. Paramètres, audit, tableaux de bord, support', () => {
     const ack = await request(app).post(`${API}/notifications/${first.id}/delivered`).set(as('client'));
     expect(ack.status).toBe(200);
     expect(ack.body.data.status).toBe('delivered');
+  });
+
+  it('notifications : tout marquer comme lu puis corbeille (01/11)', async () => {
+    // Garantir au moins une notification pour le client : insertion directe si la boîte est vide.
+    const [clientRows] = (await pool.query('SELECT id FROM users WHERE email = ?', ['client@allbusiness.dev'])) as unknown as [
+      { id: number }[],
+      unknown,
+    ];
+    await pool.execute(
+      "INSERT INTO notifications (user_id, event, channel, title, body, status) VALUES (?, 'suite.test', 'in_app', 'Test unread', 'Notification de test', 'sent')",
+      [clientRows[0].id],
+    );
+
+    // Tout marquer comme lu.
+    const markAll = await request(app).post(`${API}/notifications/read-all`).set(as('client'));
+    expect(markAll.status).toBe(200);
+    const all = await request(app).get(`${API}/notifications`).set(as('client'));
+    expect(all.body.data.items.every((n: { status: string }) => n.status === 'delivered')).toBe(true);
+
+    // La corbeille supprime UNE de MES notifications et elle disparaît de la liste.
+    const before = all.body.data.items;
+    const target = before[0];
+    const del = await request(app).delete(`${API}/notifications/${target.id}`).set(as('client'));
+    expect(del.status).toBe(200);
+    expect(del.body.data.deleted).toBe(true);
+    const after = await request(app).get(`${API}/notifications`).set(as('client'));
+    expect(after.body.data.items.some((n: { id: number }) => n.id === target.id)).toBe(false);
+
+    // Une notification inexistante ne se supprime pas (404).
+    const other = await request(app).delete(`${API}/notifications/${(before[before.length - 1].id) + 99999}`).set(as('client'));
+    expect(other.status).toBe(404);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+describe('10. Messagerie SentDM — SMS, WhatsApp, RCS (§14)', () => {
+  it('canal non configuré : l envoi est JOURNALISÉ et rien n est annoncé transmis', async () => {
+    const cfg = await request(app).get(`${API}/messaging/config`).set(as('admin'));
+    expect(cfg.status).toBe(200);
+    expect(cfg.body.data.configured).toBe(false);
+    expect(cfg.body.data.mode).toBe('log');
+    expect(cfg.body.data.webhookConfigured).toBe(true);
+
+    const send = await request(app)
+      .post(`${API}/messaging/send`)
+      .set(as('admin'))
+      .send({ to: '+242061234567', channel: 'sms', templateName: 'test', sandbox: true });
+    expect(send.status).toBe(201);
+    expect(send.body.data.status).toBe('logged');
+    expect(send.body.data.provider).toBe('log');
+    expect(send.body.data.delivered).toBe(false);
+    expect(send.body.data.providerMessageId).toBeNull();
+    expect(send.body.data.note).toMatch(/rien n a été transmis/i);
+  });
+
+  it('formatage international et numéro invalide refusé (422)', async () => {
+    const local = await request(app)
+      .post(`${API}/messaging/send`)
+      .set(as('admin'))
+      .send({ to: '06 123 45 67', channel: 'whatsapp', templateName: 'test' });
+    expect(local.status).toBe(201);
+    expect(local.body.data.to).toBe('+24261234567');
+
+    const bad = await request(app)
+      .post(`${API}/messaging/send`)
+      .set(as('admin'))
+      .send({ to: 'abc', templateName: 'test' });
+    expect(bad.status).toBe(422);
+    expect(bad.body.error.code).toBe('VALIDATION_ERROR');
+
+    // Sans modèle approuvé, aucun envoi n est tenté (règle SentDM : pas de texte libre).
+    const noTemplate = await request(app)
+      .post(`${API}/messaging/send`)
+      .set(as('admin'))
+      .send({ to: '+242061234567' });
+    expect(noTemplate.status).toBe(422);
+  });
+
+  it('permissions : un client sans notification.manage est refusé (403)', async () => {
+    const denied = await request(app)
+      .post(`${API}/messaging/send`)
+      .set(as('client'))
+      .send({ to: '+242061234567', templateName: 'test' });
+    expect(denied.status).toBe(403);
+
+    const list = await request(app).get(`${API}/messaging/outbox`).set(as('client'));
+    expect(list.status).toBe(403);
+  });
+
+  it('conformité : désabonnement (STOP) puis envoi suivant FILTRÉ', async () => {
+    const add = await request(app)
+      .post(`${API}/messaging/optouts`)
+      .set(as('admin'))
+      .send({ to: '+242069998877', channel: 'sms', reason: 'STOP reçu' });
+    expect(add.status).toBe(201);
+
+    const send = await request(app)
+      .post(`${API}/messaging/send`)
+      .set(as('admin'))
+      .send({ to: '+242069998877', channel: 'sms', templateName: 'test' });
+    expect(send.status).toBe(201);
+    expect(send.body.data.status).toBe('filtered');
+    expect(send.body.data.delivered).toBe(false);
+
+    const opts = await request(app).get(`${API}/messaging/optouts`).set(as('admin'));
+    expect(opts.status).toBe(200);
+    expect(opts.body.data.some((o: { phone: string }) => o.phone === '+242069998877')).toBe(true);
+  });
+
+  it('webhook SentDM SIGNÉ : 503 sans secret, 401 sans/vide/mauvaise signature, 200 avec HMAC valide', async () => {
+    const secret = process.env.SENT_DM_WEBHOOK_SECRET as string;
+    const keyBytes = Buffer.from(secret.replace(/^whsec_/, ''), 'base64');
+    const raw = JSON.stringify({
+      field: 'message',
+      event: 'message.delivered',
+      payload: { message_id: 'SENT-TEST-0001', message_status: 'DELIVERED', channel: 'sms' },
+    });
+    const ts = String(Math.floor(Date.now() / 1000));
+    const whId = 'wh-sentdm-test-1';
+    const sign = (id: string, stamp: string, body: string) =>
+      `v1,${createHmac('sha256', keyBytes).update(`${id}.${stamp}.${body}`).digest('base64')}`;
+    const wh = `${API}/messaging/webhooks`;
+
+    // 1. Sans secret configuré → fail-closed 503.
+    const saved = process.env.SENT_DM_WEBHOOK_SECRET;
+    delete process.env.SENT_DM_WEBHOOK_SECRET;
+    const noSecret = await request(app).post(wh).set('Content-Type', 'application/json').send(raw);
+    expect(noSecret.status).toBe(503);
+    process.env.SENT_DM_WEBHOOK_SECRET = saved;
+
+    // 2. Sans signature → 401.
+    const missing = await request(app).post(wh).set('Content-Type', 'application/json').send(raw);
+    expect(missing.status).toBe(401);
+    expect(missing.body.error.code).toBe('invalid_webhook_signature');
+
+    // 3. Signature corrompue → 401.
+    const bad = await request(app)
+      .post(wh)
+      .set('Content-Type', 'application/json')
+      .set('X-Webhook-Id', whId)
+      .set('X-Webhook-Timestamp', ts)
+      .set('X-Webhook-Signature', 'v1,deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef')
+      .send(raw);
+    expect(bad.status).toBe(401);
+
+    // 4. Signature calculée sur un AUTRE corps → 401.
+    const cross = await request(app)
+      .post(wh)
+      .set('Content-Type', 'application/json')
+      .set('X-Webhook-Id', whId)
+      .set('X-Webhook-Timestamp', ts)
+      .set('X-Webhook-Signature', sign(whId, ts, JSON.stringify({ evil: true })))
+      .send(raw);
+    expect(cross.status).toBe(401);
+
+    // 5. Signature valide et fraîche → 200 (événement accepté).
+    const good = await request(app)
+      .post(wh)
+      .set('Content-Type', 'application/json')
+      .set('X-Webhook-Id', whId)
+      .set('X-Webhook-Timestamp', ts)
+      .set('X-Webhook-Signature', sign(whId, ts, raw))
+      .send(raw);
+    expect(good.status).toBe(200);
+    expect(good.body.data.received).toBe(true);
+
+    // 6. Horodatage périmé (> 5 min) → 401 (anti-rejeu).
+    const staleTs = String(Math.floor(Date.now() / 1000) - 3600);
+    const stale = await request(app)
+      .post(wh)
+      .set('Content-Type', 'application/json')
+      .set('X-Webhook-Id', whId)
+      .set('X-Webhook-Timestamp', staleTs)
+      .set('X-Webhook-Signature', sign(whId, staleTs, raw))
+      .send(raw);
+    expect(stale.status).toBe(401);
+  });
+
+  it('livraison : le webhook met la boîte d envoi à jour, le statut reflète la preuve', async () => {
+    const send = await request(app)
+      .post(`${API}/messaging/send`)
+      .set(as('admin'))
+      .send({ to: '+242065554433', channel: 'rcs', templateName: 'test' });
+    expect(send.status).toBe(201);
+    const ref: string = send.body.data.publicId;
+
+    // La boîte est consultable par l admin et refusée aux autres (permission).
+    const list = await request(app).get(`${API}/messaging/outbox`).set(as('admin'));
+    expect(list.status).toBe(200);
+    expect(list.body.data.some((m: { publicId: string }) => m.publicId === ref)).toBe(true);
+
+    // On simule l identifiant attribué par SentDM, puis la preuve de livraison signée.
+    await pool.query(`UPDATE message_outbox SET provider = 'sentdm', provider_message_id = 'SENT-TEST-0001' WHERE public_id = ?`, [ref]);
+
+    const secret = process.env.SENT_DM_WEBHOOK_SECRET as string;
+    const keyBytes = Buffer.from(secret.replace(/^whsec_/, ''), 'base64');
+    const raw = JSON.stringify({
+      field: 'message',
+      event: 'message.delivered',
+      payload: { message_id: 'SENT-TEST-0001', message_status: 'DELIVERED', channel: 'rcs' },
+    });
+    const ts = String(Math.floor(Date.now() / 1000));
+    const whId = 'wh-sentdm-test-2';
+    const sig = `v1,${createHmac('sha256', keyBytes).update(`${whId}.${ts}.${raw}`).digest('base64')}`;
+    const hook = await request(app)
+      .post(`${API}/messaging/webhooks`)
+      .set('Content-Type', 'application/json')
+      .set('X-Webhook-Id', whId)
+      .set('X-Webhook-Timestamp', ts)
+      .set('X-Webhook-Signature', sig)
+      .send(raw);
+    expect(hook.status).toBe(200);
+    expect(hook.body.data.updated).toBe(true);
+
+    const status = await request(app).get(`${API}/messaging/outbox/${ref}/status`).set(as('admin'));
+    expect(status.status).toBe(200);
+    expect(status.body.data.status).toBe('delivered');
+  });
+/* ------------------------------------------------------------------ */
+describe('16. Publications vendeurs : validation par l administrateur principal (29/10)', () => {
+  it('une publication rest EN VÉRIFICATION : invisible pour les clients jusqu à approbation', async () => {
+    // 1. Inscription d un vendeur via la route publique.
+    const reg = await request(app)
+      .post(`${API}/auth/register`)
+      .send({ accountType: 'vendeur', firstName: 'Mama', lastName: 'Vendeuse', businessName: 'Boutique Mama', email: 'vendeur.test@allbusiness.dev', password: 'MotDePasse2026' });
+    expect([201, 409]).toContain(reg.status);
+    const vendeurLogin = await request(app)
+      .post(`${API}/auth/login`)
+      .send({ identifier: 'vendeur.test@allbusiness.dev', password: 'MotDePasse2026' });
+    expect(vendeurLogin.status).toBe(200);
+    tokens.vendeur = vendeurLogin.body.data.accessToken;
+
+    // 2. Dépôt : le produit part en « pending_review », pas en « published ».
+    const dep = await request(app)
+      .post(`${API}/products`)
+      .set(as('vendeur'))
+      .send({ name: 'Ciment CPJ 42.5 — sac 50 kg', description: 'Conditionnement 50 kg, livraison Brazzaville.', priceFcfa: 7500 });
+    expect(dep.status, JSON.stringify(dep.body)).toBe(201);
+    expect(dep.body.data.status).toBe('pending_review');
+    const productPublicId = dep.body.data.publicId as string;
+
+    // 3. Le client ne voit PAS la publication tant qu elle n est pas approuvée.
+    const catalogBefore = await request(app).get(`${API}/products`).set(as('client'));
+    expect(catalogBefore.status).toBe(200);
+    expect(catalogBefore.body.data.some((p: { publicId: string }) => p.publicId === productPublicId)).toBe(false);
+
+    // 4. Rejet sans motif : refusé (R7 aligné).
+    const noReason = await request(app)
+      .post(`${API}/products/${productPublicId}/review`)
+      .set(as('admin'))
+      .send({ action: 'reject' });
+    expect(noReason.status).toBe(422);
+
+    // 5. Approbation par l administrateur principal.
+    const approve = await request(app)
+      .post(`${API}/products/${productPublicId}/review`)
+      .set(as('admin'))
+      .send({ action: 'approve' });
+    expect(approve.status, JSON.stringify(approve.body)).toBe(200);
+    expect(approve.body.data.status).toBe('published');
+
+    // 6. Le client voit maintenant la publication (§7 : consultation par les clients).
+    const catalogAfter = await request(app).get(`${API}/products`).set(as('client'));
+    expect(catalogAfter.body.data.some((p: { publicId: string }) => p.publicId === productPublicId)).toBe(true);
+
+    // 7. Une revue interdite pour un non-admin (permission product.review requise).
+    const vendorFile = await request(app)
+      .post(`${API}/products`)
+      .set(as('vendeur'))
+      .send({ name: 'Sac de riz parfumé 25 kg', description: 'Riz parfumé en sac de 25 kg.', priceFcfa: 18000 });
+    expect(vendorFile.status).toBe(201);
+    const forbidden = await request(app)
+      .post(`${API}/products/${vendorFile.body.data.publicId}/review`)
+      .set(as('client'))
+      .send({ action: 'approve' });
+    expect(forbidden.status).toBe(403);
+  });
+});
+
+  it('message entrant « STOP » : désabonnement appliqué automatiquement', async () => {
+    const secret = process.env.SENT_DM_WEBHOOK_SECRET as string;
+    const keyBytes = Buffer.from(secret.replace(/^whsec_/, ''), 'base64');
+    const raw = JSON.stringify({
+      field: 'message',
+      event: 'message.received',
+      payload: { inbound_number: '+242067775544', text: 'STOP', channel: 'sms' },
+    });
+    const ts = String(Math.floor(Date.now() / 1000));
+    const whId = 'wh-sentdm-test-3';
+
+    const sig = `v1,${createHmac('sha256', keyBytes).update(`${whId}.${ts}.${raw}`).digest('base64')}`;
+    const hook = await request(app)
+      .post(`${API}/messaging/webhooks`)
+      .set('Content-Type', 'application/json')
+      .set('X-Webhook-Id', whId)
+      .set('X-Webhook-Timestamp', ts)
+      .set('X-Webhook-Signature', sig)
+      .send(raw);
+    expect(hook.status).toBe(200);
+    expect(hook.body.data.optedOut).toBe(true);
+
+    const send = await request(app)
+      .post(`${API}/messaging/send`)
+      .set(as('admin'))
+      .send({ to: '+242067775544', channel: 'sms', templateName: 'test' });
+    expect(send.status).toBe(201);
+    expect(send.body.data.status).toBe('filtered');
+  });
+});
+
+/* ------------------------------------------------------------------ */
+// PUBLICITÉ / Espace promotion (module du 03/11 — Cas 3) : la demande suit le
+// parcours : dépôt → montant présenté → paiement Mobile Money SINULÉ « DÉMONSTRATION »
+// → reçu PAY → validation par l'administrateur principal → publication → expiration.
+describe('17. Publicité : soumission, paiement simulé, validation, publication (03/11)', () => {
+  it('parcours complet d une publicité d entreprise', async () => {
+    // 0. Scénario 2 (consigne du 06/11) : le vendeur demande l'accès publicitaire,
+    //    l'agent compétent l'accorde ; sans cet accord, le dépôt est refusé (403).
+    const denied = await request(app)
+      .post(`${API}/ads`)
+      .set(as('vendeur'))
+      .send({ title: 'Sans accès', message: 'Cette annonce ne doit pas être acceptée.', adType: 'banner', durationDays: 7 });
+    expect(denied.status).toBe(403);
+
+    const accessRequest = await request(app)
+      .post(`${API}/ads/access-request`)
+      .set(as('vendeur'))
+      .send({});
+    expect([200, 201]).toContain(accessRequest.status);
+    const accessId = accessRequest.body.data.publicId as string;
+
+    const approveAccess = await request(app)
+      .post(`${API}/ads/access-requests/${accessId}/review`)
+      .set(as('admin'))
+      .send({ action: 'approve' });
+    expect(approveAccess.status, JSON.stringify(approveAccess.body)).toBe(200);
+
+    // 1. Dépôt : le montant est calculé selon la grille (7 j → 10 000 FCFA).
+    const submit = await request(app)
+      .post(`${API}/ads`)
+      .set(as('vendeur')) // un vendeur (grille seed du 03/11) sert ici d'annonceur de démonstration.
+      .send({ title: 'Informatique Express — remise de rentrée', message: 'Ordinateurs et imprimantes à prix direct, livraison Brazzaville.', adType: 'banner', durationDays: 7 });
+    expect(submit.status, JSON.stringify(submit.body)).toBe(201);
+    const adId = submit.body.data.publicId as string;
+    expect(submit.body.data.amountFcfa).toBe(10000);
+    expect(submit.body.data.reference).toMatch(/^PUB-/);
+
+    // 2. La publication n'est PAS visible tant que le dossier n'est pas payé. Le client la lis pour papier.
+    const p0 = await request(app).get(`${API}/ads/published`);
+    expect(p0.status).toBe(200);
+    expect(p0.body.data.some((a: { publicId: string }) => a.publicId === adId)).toBe(false);
+
+    // 3. Validation refusée avant paiement (état pending_payment).
+    const earlyReview = await request(app)
+      .post(`${API}/ads/${adId}/review`)
+      .set(as('admin'))
+      .send({ action: 'approve' });
+    expect(earlyReview.status).toBe(409);
+
+    // 4. Paiement SIMULÉ (aucun appel MTN/Airtel réel) → reçu PAY + référence SIMUL-*.
+    const pay = await request(app)
+      .post(`${API}/ads/${adId}/pay`)
+      .set(as('vendeur'))
+      .send({ method: 'MTN', phone: '+242069806468' });
+    expect(pay.status, JSON.stringify(pay.body)).toBe(200);
+    expect(pay.body.data.simulation).toBe(true);
+    expect(pay.body.data.paymentReference).toMatch(/^SIMUL-MTN-/);
+    expect(pay.body.data.receiptReference).toMatch(/^AB-PAY-/);
+
+    // 5. Il passe en « awaiting_review » : l administrateur la voit dan sa file.
+    const mine = await request(app).get(`${API}/ads`).set(as('vendeur'));
+    expect(mine.status).toBe(200);
+    const adMine = mine.body.data.find((a: { publicId: string }) => a.publicId === adId) ?? mine.body.data[0];
+    expect(adMine.status).toBe('awaiting_review');
+
+    // 6. Rejet sans motif refusé (motif obligatoire), puis publication par l admin.
+    const noReason = await request(app)
+      .post(`${API}/ads/${adId}/review`)
+      .set(as('admin'))
+      .send({ action: 'reject' });
+    expect(noReason.status).toBe(422);
+
+    const approve = await request(app)
+      .post(`${API}/ads/${adId}/review`)
+      .set(as('admin'))
+      .send({ action: 'approve' });
+    expect(approve.status, JSON.stringify(approve.body)).toBe(200);
+    expect(approve.body.data.status).toBe('published');
+
+    // 7. La bannière est maintenant VISIBLE sur la vitrine publique → expiration automatique.
+    const p1 = await request(app).get(`${API}/ads/published`);
+    const found = p1.body.data.find((a: { publicId: string }) => a.publicId === adId);
+    expect(found).toBeDefined();
+    expect(found.endsAt).toBeTruthy();
+
+    // 8. Statistiques (permission ad.view_all) : le montant encaissé inclut la publicité.
+    const stats = await request(app).get(`${API}/ads/stats`).set(as('admin'));
+    expect(stats.status).toBe(200);
+    expect(stats.body.data.published).toBeGreaterThan(0);
+
+    // 9. Un compte SANS la permission deposit / valider ne peut rien faire (KYC agent → 403).
+    const noAuth = await request(app)
+      .post(`${API}/ads`)
+      .set(as('kyc'))
+      .send({ title: 'x', message: 'ytest', adType: 'banner', durationDays: 1 });
+    expect(noAuth.status).toBe(403);
   });
 });

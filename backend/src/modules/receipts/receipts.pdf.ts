@@ -71,7 +71,7 @@ export async function renderReceiptPdf(receipt: ReceiptRow): Promise<Buffer> {
   const doc = new PDFDocument({
     size: 'A4',
     margin: 50,
-    info: { Title: `Reçu ${receipt.reference}`, Author: 'Atelier BTP — AB' },
+    info: { Title: `Reçu ${receipt.reference}`, Author: 'ALL BUSINESS' },
   });
 
   const chunks: Buffer[] = [];
@@ -82,7 +82,7 @@ export async function renderReceiptPdf(receipt: ReceiptRow): Promise<Buffer> {
   });
 
   // En-tête.
-  doc.font('Helvetica-Bold').fontSize(18).fillColor('#1a1a1a').text('Atelier BTP', { align: 'left' });
+  doc.font('Helvetica-Bold').fontSize(18).fillColor('#101d2c').text('ALL BUSINESS', { align: 'left' });
   doc.font('Helvetica').fontSize(9).fillColor('#555555')
     .text("Justificatif officiel — vérifiable publiquement via l'endpoint de vérification des reçus", { align: 'left' });
   doc.moveDown();

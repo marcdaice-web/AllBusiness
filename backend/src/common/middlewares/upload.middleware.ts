@@ -41,4 +41,31 @@ export const upload = multer({
   },
 });
 
+/** Photo de profil : images uniquement, 3 Mo maxi (même espace privé). */
+const IMAGE_MIME = new Set(['image/png', 'image/jpeg', 'image/webp']);
+export const avatarUpload = multer({
+  storage,
+  limits: { fileSize: 3 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    if (!IMAGE_MIME.has(file.mimetype)) {
+      cb(AppError.validation('La photo de profil doit être une image PNG, JPEG ou WebP'));
+      return;
+    }
+    cb(null, true);
+  },
+});
+
+/** Visuel d'une annonce produit : images uniquement, 5 Mo maxi (même espace privé). */
+export const productImageUpload = multer({
+  storage,
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    if (!IMAGE_MIME.has(file.mimetype)) {
+      cb(AppError.validation("L'image du produit doit être une image PNG, JPEG ou WebP"));
+      return;
+    }
+    cb(null, true);
+  },
+});
+
 export { PRIVATE_STORAGE };

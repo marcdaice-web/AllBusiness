@@ -12,23 +12,55 @@ export interface UserAuthRow {
   first_name: string | null;
   last_name: string | null;
   business_name: string | null;
+  address: string | null;
+  city: string | null;
+  zone: string | null;
+  avatar_url: string | null;
+  theme: 'light' | 'dark' | 'system' | null;
   phone_verified_at: Date | null;
   email_verified_at: Date | null;
 }
 
+/** Recherche par e-mail ou par téléphone. Un numéro est accepté sous toutes les formes
+ * rencontrées en base (`061234567`, `+242061234567`) : les variantes sont générées ici
+ * pour qu'une saisie libre ou un ancien format trouve bien le compte.
+ */
+/** Champ `identifier` (§5.1) : la clé exacte saisie par l'utilisateur (e-mail ou numéro). */
+export async function findIdentifierByPublicId(publicId: string): Promise<string | null> {
+  const row = await queryOne<{ identifier: string | null }>(
+    'SELECT identifier FROM users WHERE public_id = ?',
+    [publicId],
+  );
+  return row?.identifier ?? null;
+}
+
+/** Champ `identifier` (§5.1) : la clé exacte saisie par l'utilisateur (e-mail ou numéro). */
 export async function findUserByIdentifier(identifier: string): Promise<UserAuthRow | null> {
+  const digits = identifier.includes('@') ? '' : identifier.replace(/\D/g, '');
+  const variants = new Set<string>([identifier]);
+  if (digits) {
+    variants.add(digits);
+    if (digits.length === 9) variants.add(`+242${digits}`);
+  }
+  const candidates = [...variants];
+  const placeholders = candidates.map(() => '?').join(', ');
   return queryOne<UserAuthRow>(
     `SELECT id, public_id, account_type, status, email, phone, password_hash,
-            first_name, last_name, business_name, phone_verified_at, email_verified_at
-     FROM users WHERE email = ? OR phone = ? LIMIT 1`,
-    [identifier, identifier],
+            first_name, last_name, business_name, address, city, zone, avatar_url, theme,
+            phone_verified_at, email_verified_at
+     FROM users
+     WHERE email = ? OR phone IN (${placeholders})
+     ORDER BY CASE WHEN email = ? THEN 0 ELSE 1 END
+     LIMIT 1`,
+    [identifier, ...candidates, identifier, ...candidates],
   );
 }
 
 export async function findUserById(id: number): Promise<UserAuthRow | null> {
   return queryOne<UserAuthRow>(
     `SELECT id, public_id, account_type, status, email, phone, password_hash,
-            first_name, last_name, business_name, phone_verified_at, email_verified_at
+            first_name, last_name, business_name, address, city, zone, avatar_url, theme,
+            phone_verified_at, email_verified_at
      FROM users WHERE id = ?`,
     [id],
   );
@@ -37,7 +69,8 @@ export async function findUserById(id: number): Promise<UserAuthRow | null> {
 export async function findUserByPublicId(publicId: string): Promise<UserAuthRow | null> {
   return queryOne<UserAuthRow>(
     `SELECT id, public_id, account_type, status, email, phone, password_hash,
-            first_name, last_name, business_name, phone_verified_at, email_verified_at
+            first_name, last_name, business_name, address, city, zone, avatar_url, theme,
+            phone_verified_at, email_verified_at
      FROM users WHERE public_id = ?`,
     [publicId],
   );
@@ -53,12 +86,16 @@ export async function createUser(
     businessName?: string;
     email?: string;
     phone?: string;
+    address?: string;
+    city?: string;
+    zone?: string;
+    profileDetails?: Record<string, unknown>;
     passwordHash: string;
   },
 ): Promise<number> {
   const [res] = await conn.query(
-    `INSERT INTO users (public_id, account_type, first_name, last_name, business_name, email, phone, password_hash, status)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending_verification')`,
+    `INSERT INTO users (public_id, account_type, first_name, last_name, business_name, email, phone, address, city, zone, profile_details, password_hash, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_verification')`,
     [
       data.publicId,
       data.accountType,
@@ -67,6 +104,10 @@ export async function createUser(
       data.businessName ?? null,
       data.email ?? null,
       data.phone ?? null,
+      data.address ?? null,
+      data.city ?? null,
+      data.zone ?? null,
+      data.profileDetails ? JSON.stringify(data.profileDetails) : null,
       data.passwordHash,
     ],
   );
@@ -79,6 +120,7 @@ const DEFAULT_ROLE: Record<string, string> = {
   company: 'client_company',
   provider: 'provider',
   third_party: 'client_tier',
+  vendeur: 'vendeur',
 };
 
 export async function assignDefaultRole(conn: PoolConnection, userId: number, accountType: string): Promise<void> {

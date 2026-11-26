@@ -27,6 +27,54 @@ const password = process.env.DB_PASSWORD ?? '';
 function splitSql(sql: string): string[] {
   // Retire les commentaires --, gère les directives client DELIMITER
   // (les déclencheurs BEGIN…END contiennent des ';' internes).
+  /** Découpe sur le délimiteur UNIQUEMENT hors chaînes et commentaires :
+   *  les valeurs JSON du modèle d'ordre de mission contiennent des « ; » qui
+   *  coupaient la requête au milieu d'une chaîne. */
+  const splitOutsideQuotes = (text: string, delim: string): { parts: string[]; rest: string } => {
+    const parts: string[] = [];
+    let start = 0;
+    let i = 0;
+    let quote: string | null = null;
+
+    while (i < text.length) {
+      const ch = text[i];
+      if (quote) {
+        if (ch === '\\' && quote !== '`') { i += 2; continue; }
+        if (ch === quote) {
+          if (text[i + 1] === quote) { i += 2; continue; }
+          quote = null;
+        }
+        i += 1;
+        continue;
+      }
+      if (ch === "'" || ch === '"' || ch === '`') { quote = ch; i += 1; continue; }
+      if (ch === '-' && text[i + 1] === '-' && (i + 2 >= text.length || /\s/.test(text[i + 2]))) {
+        const nl = text.indexOf('\n', i);
+        i = nl === -1 ? text.length : nl + 1;
+        continue;
+      }
+      if (ch === '#') {
+        const nl = text.indexOf('\n', i);
+        i = nl === -1 ? text.length : nl + 1;
+        continue;
+      }
+      if (ch === '/' && text[i + 1] === '*') {
+        const end = text.indexOf('*/', i + 2);
+        i = end === -1 ? text.length : end + 2;
+        continue;
+      }
+      if (text.startsWith(delim, i)) {
+        const stmt = text.slice(start, i).trim();
+        if (stmt) parts.push(stmt);
+        i += delim.length;
+        start = i;
+        continue;
+      }
+      i += 1;
+    }
+    return { parts, rest: text.slice(start) };
+  };
+
   const statements: string[] = [];
   let delimiter = ';';
   let buffer = '';
@@ -37,19 +85,18 @@ function splitSql(sql: string): string[] {
 
     const delimMatch = line.match(/^DELIMITER\s+(\S+)/i);
     if (delimMatch) {
-      if (buffer.trim()) statements.push(buffer.trim());
+      const flushed = splitOutsideQuotes(buffer, delimiter);
+      statements.push(...flushed.parts);
+      if (flushed.rest.trim()) statements.push(flushed.rest.trim());
       buffer = '';
       delimiter = delimMatch[1];
       continue;
     }
 
     buffer += `${rawLine}\n`;
-    let idx: number;
-    while ((idx = buffer.indexOf(delimiter)) !== -1) {
-      const stmt = buffer.slice(0, idx).trim();
-      if (stmt) statements.push(stmt);
-      buffer = buffer.slice(idx + delimiter.length);
-    }
+    const { parts, rest } = splitOutsideQuotes(buffer, delimiter);
+    statements.push(...parts);
+    buffer = rest;
   }
   if (buffer.trim()) statements.push(buffer.trim());
   return statements.filter((s) => s.length > 0);
