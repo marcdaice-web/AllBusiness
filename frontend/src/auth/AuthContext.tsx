@@ -2,10 +2,10 @@
 // Les permissions affichées AIDENT seulement : l'autorisation réelle est faite par le backend (R8).
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { apiRequest, tokenStore } from '../api/client';
-import { authApi, type MeResponse } from '../api/endpoints';
+import { authApi, type MeResponse, type UserProfile } from '../api/endpoints';
 
 interface AuthState {
-  user: MeResponse['user'] | null;
+  user: UserProfile | null;
   roles: string[];
   permissions: string[];
   status: 'loading' | 'authenticated' | 'anonymous';
@@ -43,7 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     try {
       const me = await apiRequest<MeResponse>('/auth/me');
-      setState({ user: me.user, roles: me.roles, permissions: me.permissions });
+      setState({ user: me, roles: me.roles, permissions: me.permissions });
       setSessionStatus('authenticated');
     } catch {
       tokenStore.set(null);
@@ -59,7 +59,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = async (identifier: string, password: string) => {
     const res = await authApi.login(identifier, password);
     tokenStore.set(res.accessToken);
-    setState({ user: res.user, roles: res.roles ?? [], permissions: res.permissions ?? [] });
+    // Rôles/permissions peuvent être imbriqués dans `user` (réponse actuelle) ou
+    // au premier niveau (anciennes réponses) — on lit les deux avec repli.
+    const roles = res.user?.roles ?? res.roles ?? [];
+    const permissions = res.user?.permissions ?? res.permissions ?? [];
+    setState({ user: res.user, roles, permissions });
     setSessionStatus('authenticated');
   };
 

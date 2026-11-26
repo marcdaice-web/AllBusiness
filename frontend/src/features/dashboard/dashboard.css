@@ -1,0 +1,15 @@
+/* Tableau de bord ALL BUSINESS — styles communs, mode clair/sombre via variables CSS. */
+.dashboard-section { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; }
+
+/* Ordre de mission professionnel — synthèse lisible dans le détail de mission. */
+.mission-order { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--c-border-soft); }
+.mission-order h3 { margin: 0 0 10px; font-size: 0.95rem; }
+.mission-order__grid {
+  display: grid;
+  grid-template-columns: minmax(140px, 190px) 1fr;
+  gap: 7px 18px;
+  margin: 0;
+  font-size: 0.9rem;
+}
+.mission-order__grid dt { color: var(--c-text-muted); font-weight: 700; }
+.mission-order__grid dd { margin: 0; }

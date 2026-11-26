@@ -1,4 +1,4 @@
-// Reçus — liste (view_ownclient / view_all interne), annulation TRACÉE avec motif (R6).
+// Reçus -- ALL BUSINESS : liste, téléchargement, annulation tracée.
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError } from '../../api/client';
 import { receiptsApi, type ReceiptItem } from '../../api/endpoints';
@@ -6,7 +6,10 @@ import { useAuth } from '../../auth/AuthContext';
 import { Alert, Badge, Button, Empty, Input, Modal, PageHeader, Select, Spinner, DataTable } from '../../components/ui';
 import { formatDateTime, formatFcfa } from '../../common/format';
 
-const STATUSES = ['issued', 'cancelled', 'replaced'].map((s) => ({ value: s, label: { issued: 'Émis', cancelled: 'Annulé', replaced: 'Remplacé' }[s] ?? s }));
+const STATUSES = ['issued', 'cancelled', 'replaced'].map((s) => ({
+  value: s,
+  label: { issued: 'mis', cancelled: 'ANNULÉ', replaced: 'REMPLACÉ' }[s] ?? s,
+}));
 
 export function ReceiptsPage() {
   const { can } = useAuth();
@@ -61,12 +64,25 @@ export function ReceiptsPage() {
 
   return (
     <>
-      <PageHeader title="Reçus" subtitle="Séries continues AB-TYPE-ANNÉE-00000. Les reçus validés ni modifiables, ni supprimables (R6)" />
-      <div style={{ display: 'flex', gap: 10 }}>
-        <Select label="Statut" value={status as ''} onChange={(v) => setStatus(v)} options={STATUSES} allowEmpty emptyLabel="Tous" />
-      </div>
+      <PageHeader
+        title="Reçus"
+        subtitle="Séries continues AB-TYPE-ANNÉE-00000. Les reçus validés ni modifiables, ni supprimables (R6)"
+      />
+      <section className="card receipts-filters" aria-label="Filtres des reçus">
+        <Select
+          label="Statut"
+          value={status as ''}
+          onChange={(v) => setStatus(v)}
+          options={STATUSES}
+          allowEmpty
+          emptyLabel="Tous"
+        />
+      </section>
       {error ? <Alert kind="error">{error}</Alert> : null}
-      {items.length === 0 ? <Empty>Aucun reçu à l'écran.</Empty> : (
+
+      {items.length === 0 ? (
+        <Empty>Aucun Reçu  l'écran.</Empty>
+      ) : (
         <DataTable
           columns={[
             { key: 'ref', header: 'Référence' },
@@ -94,7 +110,7 @@ export function ReceiptsPage() {
 
       <Modal open={cancel !== null} title={`Annulation du reçu ${cancel?.reference ?? ''}`} onClose={() => setCancel(null)}>
         {cancelError ? <Alert kind="error">{cancelError}</Alert> : null}
-        <p>L'annulation est JAMAIS une suppression : le motif et l'agent sont conservés et la vérification publique reflètera le statut (R6).</p>
+        <p>L'annulation est JAMAIS une suppression : le motif et l\'agent sont conservés et la Vérification publique reflètera le statut (R6).</p>
         <Input label="Motif (obligatoire et tracé)" value={reason} onChange={setReason} required />
         <Button variant="danger" disabled={reason.trim().length < 5} onClick={() => void doCancel()}>
           Confirmer l'annulation

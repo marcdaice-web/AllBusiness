@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { AppRouter } from './app/router';
 import { AuthProvider } from './auth/AuthContext';
+import './styles/theme';
 import './components/ui/ui.css';
 import './styles/global.css';
 

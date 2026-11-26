@@ -1,9 +1,11 @@
-// Paiements — liste, enregistrement (R5 anti-doublon), confirmation (R10 atomique), double validation (R4).
+// Paiements -- ALL BUSINESS : liste, enregistrement, confirmation, double
+// validation, tableau moderne, cartes conformes  la charte  Espace client all business .
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError } from '../../api/client';
 import { paymentsApi, type PaymentItem } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
 import { Alert, Badge, Button, Empty, Input, Modal, PageHeader, Select, Spinner, DataTable } from '../../components/ui';
+import { ExportActions } from '../../components/ui/ExportActions';
 import { statusLabel, PAYMENT_METHOD_LABELS, formatDateTime, formatFcfa } from '../../common/format';
 
 const METHODS = Object.entries(PAYMENT_METHOD_LABELS).map(([value, label]) => ({ value, label }));
@@ -66,9 +68,14 @@ export function PaymentsPage() {
 
   return (
     <>
-      <PageHeader title="Paiements" subtitle="Enregistrement, confirmation manuelle et double validation des montants ≥ seuil (R4)." />
+      <PageHeader
+        title="Paiements"
+        subtitle="Enregistrement, confirmation manuelle et double validation des montants  seuil (R4)."
+      />
       <Button onClick={() => setCreating(true)}>+ Enregistrer un paiement</Button>
+      <ExportActions resource="payments" label="Exporter les paiements" />
       {error ? <Alert kind="success">{error}</Alert> : null}
+
       {items.length === 0 ? (
         <Empty>Aucun paiement affiché pour vos habilitations.</Empty>
       ) : (

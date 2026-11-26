@@ -3,20 +3,26 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight } from 'lucide-react';
 import { MessageSquare, Send, ShoppingCart } from 'lucide-react';
+import { supportApi } from '../../api/endpoints';
+import { formatDateTime } from '../../common/format';
 
 const ORDER_PREFIX = 'Commande produit';
 
-type OrderItem = ConversationItem & {
+type OrderItem = {
+  publicId?: string | null;
+  requestPublicId?: string | null;
+  subject?: string | null;
   clientName?: string | null;
   amount?: number | null;
   message?: string | null;
+  createdAt?: string | Date | null;
 };
 
 export function OrdersPage() {
-  const [conversations, setConversations] = useState<ConversationItem[]>([]);
+  const [conversations, setConversations] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selected, setSelected] = useState<ConversationItem | null>(null);
-  const [messages, setMessages] = useState<ConversationMessage[]>([]);
+  const [selected, setSelected] = useState<any | null>(null);
+  const [messages, setMessages] = useState<any[]>([]);
   const [reply, setReply] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -36,12 +42,14 @@ export function OrdersPage() {
 
   useEffect(() => { void load(); }, [load]);
 
+  useEffect(() => { void load(); }, [load]);
+
   const orders = useMemo(
-    () => conversations.filter((c) => c.subject.startsWith(ORDER_PREFIX)) as OrderItem[],
+    () => conversations.filter((c) => ((c as OrderItem)?.subject ?? '').startsWith(ORDER_PREFIX)) as OrderItem[],
     [conversations],
   );
 
-  const open = async (order: ConversationItem) => {
+  const open = async (order: any) => {
     setSelected(order);
     setMessages([]);
     try {
@@ -103,13 +111,13 @@ export function OrdersPage() {
                 <article key={o.publicId} className="orders-item">
                   <div className="orders-item__media">
                     <span className="order-card__ref">{o.requestPublicId ?? o.publicId}</span>
-                    <span className="order-card__desc">{o.subject.replace(`${ORDER_PREFIX} — `, '')}</span>
+                    <span className="order-card__desc">{o.subject?.replace(`${ORDER_PREFIX} — `, '') ?? o.subject}</span>
                   </div>
                   <div className="orders-item__body">
                     <div className="orders-item__meta">
                       <div><span className="order-card__label">Client</span><span className="order-card__value">{o.clientName ?? '—'}</span></div>
                       <div><span className="order-card__label">Montant</span><span className="order-card__value">{o.amount ? `${o.amount.toLocaleString('fr-FR')} FCFA` : '—'}</span></div>
-                      <div><span className="order-card__label">Date</span><span className="order-card__value">{formatDateTime(o.createdAt)}</span></div>
+                      <div><span className="order-card__label">Date</span><span className="order-card__value">{typeof o.createdAt === 'string' ? formatDateTime(o.createdAt) : '—'}</span></div>
                     </div>
                     {o.message && (
                       <div className="order-card__message">
@@ -117,9 +125,9 @@ export function OrdersPage() {
                         <p>{o.message}</p>
                       </div>
                     )}
-                    <div className="orders-item__actions">
-                      <Link to={`/commandes/${o.publicId}`} className="order-action">Ouvrir <ArrowUpRight size={13} /></Link>
-                    </div>
+                                          <div className="orders-item__actions">
+                        <Link to={`/commandes/${o.publicId ?? ''}`} className="order-action">Ouvrir <ArrowUpRight size={13} /></Link>
+                      </div>
                   </div>
                 </article>
               ))}

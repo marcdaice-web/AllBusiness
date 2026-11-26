@@ -1,8 +1,23 @@
+/// <reference types="vite/client" />
 // Client HTTP centralisé : tous les appels API passent ici (§18 du cahier).
-// Le JWT est mémorisé côté client ; aucune donnée privée n'est mise en cache.
+// Le JWT est mémorisé ct client ; aucune donnée privé n'est mise en cache.
 import type { ApiResponse } from '@shared/types';
 
-const BASE = '/api/v1';
+const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') || '/api/v1';
+const BASE = API_BASE;
+
+/** Résout une URL d'asset renvoyée par l'API (chemin relatif) vers l'origine du backend. */
+export function resolveApiUrl(path: string | null | undefined): string | null {
+  if (!path) return null;
+  if (/^https?:\/\//i.test(path)) return path;
+  if (path.startsWith('/') && /^https?:\/\//i.test(API_BASE)) {
+    // Seules les URL de l'API changent d'origine : les visuels du dossier
+    // public/ du frontend (/img/...) restent servis par le frontend.
+    if (!path.startsWith('/api/')) return path;
+    try { return new URL(API_BASE).origin + path; } catch { return path; }
+  }
+  return path;
+}
 
 let accessToken: string | null = localStorage.getItem('ab_access_token');
 let onUnauthorized: (() => void) | null = null;
@@ -84,6 +99,62 @@ export async function apiDownload(path: string, fallbackName: string): Promise<v
   URL.revokeObjectURL(href);
 }
 
+/**
+ * Charge un binaire privé (ex. photo de profil) avec le jeton Bearer et renvoie
+ * une URL d'objet locale pour <img> -- jamais exposé publiquement (17.5).
+ */
+export async function apiBlobUrl(path: string, fallbackMime = 'image/jpeg'): Promise<string> {
+  const headers: Record<string, string> = { Accept: fallbackMime };
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+  const res = await fetch(new URL(`${BASE}${path}`, window.location.origin), {
+    method: 'GET',
+    headers,
+    credentials: 'include',
+  });
+  if (!res.ok) throw new ApiError(res.status, 'blob_error', `Fichier indisponible (${res.status})`);
+  const blob = await res.blob();
+  return URL.createObjectURL(blob.type ? blob : new Blob([blob], { type: fallbackMime }));
+}
+
+/**
+ * Téléversement multipart authentifié (pièces KYC, preuves d'exécution, justificatifs).
+ * Aucune Pièce ne doit transiter par un objet JSON : multipart only (6.5).
+ */
+export async function apiUpload<T>(path: string, file: File, extraFields: Record<string, string> = {}): Promise<T> {
+  const url = new URL(`${BASE}${path}`, window.location.origin);
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+
+  const form = new FormData();
+  form.append('file', file, file.name);
+  for (const [key, value] of Object.entries(extraFields)) form.append(key, value);
+
+  let res: Response;
+  try {
+    res = await fetch(url.toString(), { method: 'POST', headers, body: form, credentials: 'include' });
+  } catch {
+    throw new ApiError(0, 'network', 'Serveur injoignable -- vérifiez votre connexion.');
+  }
+
+  let payload: ApiResponse<T> | null = null;
+  try {
+    payload = (await res.json()) as ApiResponse<T>;
+  } catch {
+    payload = null;
+  }
+  if (!res.ok) {
+    if (res.status === 401) {
+      tokenStore.set(null);
+      onUnauthorized?.();
+    }
+    const message = payload && 'error' in payload ? payload.error.message : `Erreur HTTP ${res.status}`;
+    const code = payload && 'error' in payload ? payload.error.code : 'upload_error';
+    throw new ApiError(res.status, code, message, payload && 'error' in payload ? payload.error.details : undefined);
+  }
+  if (payload && 'data' in payload) return payload.data as T;
+  return {} as T;
+}
+
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const url = new URL(`${BASE}${path}`, window.location.origin);
   for (const [key, value] of Object.entries(options.query ?? {})) {
@@ -118,7 +189,9 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       tokenStore.set(null);
       onUnauthorized?.();
     }
-    const message = payload && 'error' in payload ? payload.error.message : `Erreur HTTP ${res.status}`;
+    const isLogin = path === '/auth/login';
+    const rawMessage = payload && 'error' in payload ? payload.error.message : `Erreur HTTP ${res.status}`;
+    const message = res.status === 401 && !isLogin ? '' : rawMessage;
     const code = payload && 'error' in payload ? payload.error.code : 'http_error';
     throw new ApiError(res.status, code, message, payload && 'error' in payload ? payload.error.details : undefined);
   }

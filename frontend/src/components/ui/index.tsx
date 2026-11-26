@@ -5,13 +5,13 @@ import './ui.css';
 
 /* ---------- Button ---------- */
 export function Button({
-  children, onClick, type = 'button', variant = 'primary', disabled, title,
+  children, onClick, type = 'button', variant = 'primary', disabled, title, className,
 }: {
   children: ReactNode; onClick?: () => void; type?: 'button' | 'submit';
-  variant?: 'primary' | 'secondary' | 'danger' | 'ghost'; disabled?: boolean; title?: string;
+  variant?: 'primary' | 'secondary' | 'danger' | 'ghost'; disabled?: boolean; title?: string; className?: string;
 }) {
   return (
-    <button type={type} onClick={onClick} disabled={disabled} title={title} className={`btn btn--${variant}`}>
+    <button type={type} onClick={onClick} disabled={disabled} title={title} className={`btn btn--${variant}${className ? ' ' + className : ''}`}>
       {children}
     </button>
   );
@@ -128,13 +128,16 @@ export function DataTable({
         <thead>
           <tr>
             {columns.map((c) => <th key={c.key}>{c.header}</th>)}
-            {renderActions ? <th>Actions</th> : null}
+            {renderActions ? <th className="table-actions-head">Actions</th> : null}
           </tr>
         </thead>
         <tbody>
           {rows.map((row, i) => (
             <tr key={i}>
-              {row.map((cell, j) => <td key={j}>{cell}</td>)}
+              {row.map((cell, j) => (
+                // `data-label` : libellé de colonne repris en carte sur mobile.
+                <td key={j} data-label={columns[j]?.header}>{cell}</td>
+              ))}
               {renderActions ? <td className="table-actions">{renderActions(row)}</td> : null}
             </tr>
           ))}

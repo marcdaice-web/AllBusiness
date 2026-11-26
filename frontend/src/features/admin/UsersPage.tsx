@@ -2,15 +2,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError } from '../../api/client';
 import { usersApi } from '../../api/endpoints';
+import { useAuth } from '../../auth/AuthContext';
 import { Alert, Badge, Button, Empty, Input, Modal, PageHeader, Spinner, DataTable } from '../../components/ui';
 import { formatDateTime } from '../../common/format';
 
 interface InternalUser {
   publicId: string;
-  firstName: string;
-  lastName: string;
-  email: string;
-  phone?: string;
+  firstName: string | null;
+  lastName: string | null;
+  email: string | null;
+  phone?: string | null;
   accountType: string;
   status: string;
   roles?: string[];
@@ -18,6 +19,7 @@ interface InternalUser {
 }
 
 export function UsersPage() {
+  const { user: me } = useAuth();
   const [users, setUsers] = useState<InternalUser[]>([]);
   const [roles, setRoles] = useState<{ code: string; label: string }[]>([]);
   const [error, setError] = useState('');
@@ -28,6 +30,10 @@ export function UsersPage() {
   const [statusError, setStatusError] = useState('');
   const [suspending, setSuspending] = useState<InternalUser | null>(null);
   const [reason, setReason] = useState('');
+  const [resetting, setResetting] = useState<InternalUser | null>(null);
+  const [resetPwd, setResetPwd] = useState('');
+  const [resetResult, setResetResult] = useState('');
+  const [resetBusy, setResetBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -84,6 +90,32 @@ export function UsersPage() {
     }
   };
 
+  const nominate = async (user: InternalUser) => {
+    if (!window.confirm(`Nommer ${user.firstName ?? ''} ${user.lastName ?? ''} administrateur principal ? Vous perdrez alors vos accès d'administration.`)) return;
+    try {
+      await usersApi.nominateAdmin(user.publicId);
+      alert('Nomination effectuée. Vos accès administrateur sont retirés : déconnexion.');
+      window.location.href = '/';
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Nomination refusée.');
+    }
+  };
+
+  const submitReset = async () => {
+    if (!resetting) return;
+    setResetBusy(true);
+    setResetResult('');
+    try {
+      const res = await usersApi.resetPassword(resetting.publicId, resetPwd.trim() || undefined);
+      setResetResult(res.password);
+      void load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Réinitialisation refusée.');
+    } finally {
+      setResetBusy(false);
+    }
+  };
+
   if (loading) return <Spinner label="Chargement des comptes…" />;
 
   return (
@@ -108,7 +140,11 @@ export function UsersPage() {
             u.accountType,
             <Badge status={u.status} />,
             u.createdAt ? formatDateTime(u.createdAt) : '—',
-            <Button variant="danger" onClick={() => setSuspending(u)}>Suspendre / réactiver</Button>,
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <Button variant="secondary" className="btn--sm" disabled={me?.publicId === u.publicId} onClick={() => void nominate(u)}>Nommer admin</Button>
+              <Button variant="secondary" className="btn--sm" onClick={() => { setResetting(u); setResetPwd(''); setResetResult(''); }}>Mot de passe</Button>
+              <Button variant="danger" className="btn--sm" disabled={me?.publicId === u.publicId} onClick={() => setSuspending(u)}>Statut</Button>
+            </div>,
           ])}
         />
       )}
@@ -151,6 +187,13 @@ export function UsersPage() {
         <Button variant="danger" onClick={() => suspending && void changeStatus(suspending.publicId, 'suspended')}>Suspendre</Button>
         <span style={{ width: 8, display: 'inline-block' }} />
         <Button onClick={() => suspending && void changeStatus(suspending.publicId, 'active')}>Réactiver</Button>
+      </Modal>
+      <Modal open={resetting !== null} title={`Mot de passe — ${resetting?.email ?? ''}`} onClose={() => setResetting(null)}>
+        <Input label="Nouveau mot de passe (optionnel — généré par défaut)" type="password" value={resetPwd} onChange={setResetPwd} />
+        <Button onClick={() => void submitReset()} disabled={resetBusy}>{resetBusy ? 'En cours…' : 'Attribuer'}</Button>
+        {resetResult ? (
+          <p className="card-note">Mot de passe attribué : <strong className="mono">{resetResult}</strong> (à transmettre à l'utilisateur).</p>
+        ) : null}
       </Modal>
     </>
   );

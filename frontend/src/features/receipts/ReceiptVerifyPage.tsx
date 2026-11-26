@@ -24,7 +24,6 @@ export function ReceiptVerifyPage() {
     setError('');
     setResult(null);
     try {
-      // La vérification publique est un endpoint dédié, sans JWT.
       const response = await fetch(`/api/v1/receipts/verify/${encodeURIComponent(reference.trim())}`);
       const payload = (await response.json()) as { success: boolean; data: VerifyResult; error?: { message: string } };
       if (!payload.success) setError(payload.error?.message ?? 'Vérification impossible.');
@@ -40,9 +39,17 @@ export function ReceiptVerifyPage() {
     <div className="auth-page">
       <form className="auth-card" onSubmit={check}>
         <h1>Vérifier un reçu</h1>
-        <p className="auth-card__lead">Saisissez la référence imprimée sur le reçu (type AB-PAY-2026-00001 par exemple).</p>
+        <p className="auth-card__lead">
+          Saisissez la référence imprimée sur le Reçu (type AB-PAY-2026-00001 par exemple).
+        </p>
         {error ? <Alert kind="error">{error}</Alert> : null}
-        <Input label="Référence du reçu" value={reference} onChange={setReference} required placeholder="AB-PAY-2026-00001" />
+        <Input
+          label="Référence du Reçu"
+          value={reference}
+          onChange={setReference}
+          required
+          placeholder="AB-PAY-2026-00001"
+        />
         <Button type="submit" disabled={busy}>{busy ? 'Vérification…' : 'Vérifier'}</Button>
 
         {result !== null ? (

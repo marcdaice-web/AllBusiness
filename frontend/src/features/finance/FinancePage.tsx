@@ -1,9 +1,10 @@
-// Finance — trésorerie, journal, dépôts/retraits avec double validation (R4), rapprochement (§12).
+// Finance -- ALL BUSINESS : trésorerie, dépôts/retraits, double validation, rapprochement.
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError } from '../../api/client';
 import { financeApi, type JournalItem, type TreasuryAccount } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
 import { Alert, Badge, Button, Empty, Input, Modal, PageHeader, Spinner, DataTable, Select } from '../../components/ui';
+import { ExportActions } from '../../components/ui/ExportActions';
 import { formatDateTime, formatFcfa } from '../../common/format';
 
 interface Transfer {
@@ -40,8 +41,12 @@ export function FinancePage() {
         financeApi.treasury().then((a) => setTreasury(a || [])).catch(() => setTreasury([])),
         financeApi.journal({ pageSize: 50 }).then((j) => setJournal(Array.isArray(j) ? j : (j as { items: JournalItem[] }).items ?? [])).catch(() => setJournal([])),
       ];
-      if (can('finance.transfer')) tasks.push(financeApi.transfers().then((t) => setTransfers((Array.isArray(t) ? t : []) as unknown as Transfer[])).catch(() => setTransfers([])));
-      if (can('finance.reconcile')) tasks.push(financeApi.reconciliations().then((r) => setRecons((Array.isArray(r) ? r : []) as Record<string, unknown>[])).catch(() => setRecons([])));
+      if (can('finance.transfer')) {
+        tasks.push(financeApi.transfers().then((t) => setTransfers((Array.isArray(t) ? t : []) as unknown as Transfer[])).catch(() => setTransfers([])));
+      }
+      if (can('finance.reconcile')) {
+        tasks.push(financeApi.reconciliations().then((r) => setRecons((Array.isArray(r) ? r : []) as Record<string, unknown>[])).catch(() => setRecons([])));
+      }
       await Promise.all(tasks);
       setError('');
     } catch (err) {
@@ -86,7 +91,11 @@ export function FinancePage() {
 
   return (
     <>
-      <PageHeader title="Finance & trésorerie" subtitle="Journal équilibré débit/crédit, écritures immuables (triggers MySQL), écarts conservés (R6)." />
+      <PageHeader
+        title="Finance & trésorerie"
+        subtitle="Journal équilibré débit/crédit, écritures immuables (triggers MySQL), écarts conservés (R6)."
+      />
+      <ExportActions resource="journal" label="Exporter le journal" />
       {error ? <Alert kind="error">{error}</Alert> : null}
       {info ? <Alert kind="success">{info}</Alert> : null}
 
@@ -197,7 +206,7 @@ export function FinancePage() {
           } catch (err) {
             setModalError(err instanceof ApiError ? err.message : 'Rapprochement refusé.');
           }
-        }, 'Rapprochement enregistré — l’écart est conservé.')}>Enregistrer</Button>
+        }, 'Rapprochement Enregistré -- la Écart est conservé.')}>Enregistrer</Button>
       </Modal>
     </>
   );

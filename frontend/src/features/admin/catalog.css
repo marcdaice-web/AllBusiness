@@ -1,0 +1,63 @@
+/* Administration du catalogue des secteurs — 7.1 */
+/* Arborescence + recherche + compteur + boutons discrets (ghost-danger / ghost). */
+
+.catalog-tree {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.catalog-root {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.catalog-root + .catalog-root {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--c-border-soft);
+}
+
+.catalog-node {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 4px;
+}
+
+.catalog-node__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.catalog-node__desc {
+  display: block;
+  color: var(--c-text-muted);
+  font-size: 0.84rem;
+  margin-top: 4px;
+}
+
+.catalog-children {
+  list-style: none;
+  margin: 8px 0 4px 22px;
+  padding: 0;
+}
+
+.catalog-children .catalog-node {
+  padding: 7px 4px;
+}
+
+.catalog-toggle {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+/* Double import possible du wrapper .catalog-toggle dans ui.css : on garde
+   une spécialisation admin légère, sans écraser la taille de base. */
+.catalog-toggle.btn--sm {
+  padding: 5px 10px;
+  font-size: 0.78rem;
+}

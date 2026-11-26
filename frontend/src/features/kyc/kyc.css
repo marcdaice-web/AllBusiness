@@ -1,0 +1,33 @@
+/* Dossier KYC — galerie de documents, détail et décision */
+.kyc-summary__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+.stat { text-align: center; padding: 10px; border-radius: 10px; background: var(--surface2, #f1f5f9); }
+.stat strong { display: block; font-size: 20px; }
+.stat span { font-size: 11.5px; color: var(--c-text-muted); text-transform: uppercase; letter-spacing: .04em; }
+.kyc-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+.kyc-gallery__item {
+  position: relative;
+  border: 1px solid var(--c-border);
+  border-radius: 10px;
+  padding: 10px;
+  background: var(--c-surface);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.kyc-gallery__item.active { border-color: var(--c-primary); box-shadow: 0 0 0 2px rgba(37, 99, 235, .25); }
+.kyc-gallery__preview { aspect-ratio: 4 / 3; background: var(--surface); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.kyc-gallery__preview img { width: 100%; height: 100%; object-fit: cover; }
+.gallery-icon { font-size: 28px; font-weight: 800; color: var(--c-text-muted); }
+.kyc-gallery__name { font-size: 11.5px; font-weight: 700; margin-top: 8px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kyc-detail__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 10px 0; }
+.kyc-detail__time { text-align: center; }
+.kyc-detail__actions { border-top: 1px solid var(--c-border); padding-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+.kyc-detail__buttons { display: flex; gap: 10px; }
+.kyc-permissions { display: flex; flex-direction: column; gap: 10px; text-align: center; padding: 24px; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+EOF
+echo ok

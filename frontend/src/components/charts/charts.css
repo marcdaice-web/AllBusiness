@@ -1,0 +1,157 @@
+/* Graphiques maison — ALL BUSINESS : anneaux, courbes, micro-courbes.
+   Palette du schéma : bleu nuit pour l'axe, vert d'action pour le prinicipal,
+   bleu info pour les séries secondaires. Ombres douces, pas de dégradés 3D. */
+.ring-chart {
+  display: block;
+  overflow: visible;
+}
+
+.ring-chart__seg {
+  transition: stroke-dasharray 0.7s cubic-bezier(0.22, 0.8, 0.28, 1), stroke-width 0.15s ease;
+  filter: drop-shadow(0 2px 4px rgba(12, 42, 73, 0.18));
+}
+
+.ring-chart:hover .ring-chart__seg { stroke-width: 14; }
+
+.ring-chart__center {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+.ring-chart__center .ring-card__value { font-size: 1.6rem; }
+
+/* ---------- Courbe d'évolution ---------- */
+.chart {
+  position: relative;
+  padding-top: 26px;
+}
+
+.chart__svg {
+  width: 100%;
+  height: var(--chart-h, 210px);
+  display: block;
+  overflow: visible;
+}
+
+.chart__grid line {
+  stroke: rgba(18, 58, 99, 0.1);
+  stroke-width: 1;
+  stroke-dasharray: 3 5;
+}
+
+.chart__line {
+  filter: drop-shadow(0 4px 8px rgba(12, 42, 73, 0.18));
+}
+
+.chart__area { transition: opacity 0.2s ease; }
+
+.chart__dot {
+  transition: r 0.15s ease, filter 0.15s ease;
+  stroke: #fff;
+  stroke-width: 2;
+}
+
+.chart__dot.is-active {
+  filter: drop-shadow(0 3px 6px rgba(12, 42, 73, 0.45));
+}
+
+.chart__pulse { animation: chart-pulse 2.2s ease-in-out infinite; }
+
+@keyframes chart-pulse {
+  0%, 100% { opacity: 0.14; r: 9; }
+  50% { opacity: 0.3; r: 13; }
+}
+
+.chart__tooltip {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 14px));
+  background: linear-gradient(180deg, #16273f, #0f1c30);
+  color: #fff;
+  border-radius: 10px;
+  padding: 7px 11px;
+  font-size: 0.8rem;
+  line-height: 1.25;
+  box-shadow: 0 10px 24px rgba(10, 22, 40, 0.32);
+  pointer-events: none;
+  white-space: nowrap;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 3;
+}
+
+.chart__tooltip::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  transform: translateX(-50%);
+  border: 5px solid transparent;
+  border-top-color: #0f1c30;
+  border-bottom: none;
+}
+
+.chart__tooltip strong { font-size: 0.94rem; font-variant-numeric: tabular-nums; }
+.chart__tooltip small { color: #b9c8dd; font-size: 0.7rem; }
+
+.chart__hit {
+  position: absolute;
+  inset: 26px 0 26px;
+  display: flex;
+}
+
+.chart__hit-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 44px;
+  transform: translateX(-50%);
+  background: none;
+  border: none;
+  cursor: crosshair;
+  padding: 0;
+}
+
+.chart__axis {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: 0.7rem;
+  color: var(--c-text-muted);
+  font-weight: 600;
+  overflow: hidden;
+}
+
+.chart__axis span {
+  flex: 1 1 0;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.chart__axis span.is-active { color: var(--c-primary); font-weight: 800; }
+
+.chart-empty {
+  color: var(--c-text-muted);
+  font-size: 0.88rem;
+  padding: 18px 0;
+}
+
+/* ---------- Micro-courbe ---------- */
+.sparkline {
+  width: 100%;
+  max-width: 130px;
+  opacity: 0.9;
+}
+
+/* ---------- Mode sombre ---------- */
+html[data-theme='dark'] .chart__grid line { stroke: rgba(156, 195, 238, 0.14); }
+html[data-theme='dark'] .chart__dot { stroke: #142033; }
+html[data-theme='dark'] .chart__tooltip { background: linear-gradient(180deg, #22304a, #18253c); }
+html[data-theme='dark'] .chart__tooltip::after { border-top-color: #18253c; }

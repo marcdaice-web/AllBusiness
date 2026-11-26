@@ -16,6 +16,16 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+export function RequireClientParticulier({ children }: { children: ReactNode }) {
+  const { status, roles } = useAuth();
+  if (status === 'loading') {
+    return <div className="route-loading" style={{ padding: 32 }}>Vérification de la session…</div>;
+  }
+  if (status === 'anonymous') return <Navigate to="/login" replace />;
+  if (!roles.includes('client')) return <Navigate to="/dashboard" replace />;
+  return <>{children}</>;
+}
+
 export function RequirePermission({ permission, children }: { permission: string | string[]; children: ReactNode }) {
   const needed = Array.isArray(permission) ? permission : [permission];
   const { status, permissions } = useAuth();

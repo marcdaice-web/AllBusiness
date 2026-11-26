@@ -28,7 +28,7 @@ export const MISSION_STATUS_LABELS: Record<string, string> = {
   on_hold: 'En attente',
   evidence_submitted: 'Preuves de fin déposées',
   awaiting_client_confirmation: 'En attente de confirmation client',
-  completed: 'Terminée',
+  completed: 'Terminé',
   closed: 'Clôturée',
   cancelled: 'Annulée',
 };
@@ -90,6 +90,10 @@ export const BADGE_TONES: Record<string, 'neutral' | 'info' | 'success' | 'warni
   approved: 'success', rejected: 'danger', paid: 'success',
   // kyc
   awaiting_documents: 'warning',
+  // publications produits (vendeur)
+  pending_review: 'warning', published: 'success', draft: 'neutral', archived: 'neutral',
+  // messagerie (SentDM -- SMS / WhatsApp / RCS)
+  logged: 'neutral', queued: 'info', read: 'success', blocked: 'danger', filtered: 'warning',
   // autres
   issued: 'success', replaced: 'info', delivered: 'success', sent: 'info', prepared: 'neutral',
   open: 'warning', resolved: 'success', active: 'success', suspended: 'danger', pending_verification: 'warning',

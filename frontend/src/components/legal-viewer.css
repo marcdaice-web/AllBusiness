@@ -1,0 +1,171 @@
+/* ---------- Fenêtre juridique (dans le formulaire d'inscription) ----------
+   Présentation d'origine conservée (02/11) : panneau centré au milieu de l'écran,
+   dimensions habituelles, texte entièrement lisible ; PLUS aucun bouton « Retour »
+   (ni en pied de fenêtre, ni à la fin du texte) : uniquement un « X » visible en
+   haut à droite qui ramène à l'étape « Récapitulatif ». */
+.legal-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.legal-viewer__backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 20, 34, 0.5);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.legal-viewer__panel {
+  position: relative;
+  z-index: 1;
+  width: min(880px, 100%);
+  height: min(78vh, 720px);
+  max-height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 26px 60px rgba(6, 14, 26, 0.35);
+}
+
+.legal-viewer__header {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px 66px 14px 22px;
+  border-bottom: 1px solid var(--ab-line);
+  background: #fff;
+}
+
+/* Ligne titre + « X » : le X est seul, bien visible, en haut à DROITE. */
+.legal-viewer__head-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.legal-viewer__title {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: var(--ab-navy);
+}
+
+.legal-viewer__subtitle {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--ab-muted);
+}
+
+.legal-viewer__close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1.5px solid var(--ab-line);
+  background: #fff;
+  color: var(--ab-navy);
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.13s ease, border-color 0.13s ease, color 0.13s ease;
+}
+
+.legal-viewer__close:hover {
+  background: var(--ab-green-soft);
+  border-color: var(--ab-green);
+  color: var(--ab-green-dark);
+}
+
+.legal-viewer__close:focus-visible {
+  outline: 3px solid rgba(18, 122, 79, 0.35);
+  outline-offset: 2px;
+}
+
+.legal-viewer__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  background: #fff;
+}
+
+/* Le document est rendu DIRECTEMENT dans la fenêtre (aucun iframe, aucune requête :
+   ouverture immédiate au clic) avec la typographie des pages publiques. */
+.legal-viewer__doc {
+  padding: clamp(20px, 4vw, 36px);
+  color: var(--ab-navy);
+}
+.legal-viewer__doc h1 {
+  margin: 0 0 6px;
+  font-size: clamp(1.35rem, 3vw, 1.8rem);
+  color: var(--ab-navy);
+}
+.legal-viewer__doc h2 {
+  font-size: 1.08rem;
+  margin: 26px 0 8px;
+  color: var(--ab-navy);
+}
+.legal-viewer__doc p,
+.legal-viewer__doc li {
+  font-size: 0.94rem;
+  line-height: 1.68;
+  color: inherit;
+}
+.legal-viewer__doc ul { margin: 8px 0; padding-left: 20px; }
+.legal-viewer__doc .public-doc__updated {
+  color: var(--ab-muted);
+  font-size: 0.85rem;
+  margin: 0 0 24px;
+}
+
+/* Mode sombre : panneau, bouton et document adaptés. */
+html[data-theme='dark'] .legal-viewer__panel,
+html[data-theme='dark'] .legal-viewer__header,
+html[data-theme='dark'] .legal-viewer__body {
+  background: #172132;
+}
+html[data-theme='dark'] .legal-viewer__doc,
+html[data-theme='dark'] .legal-viewer__doc h1,
+html[data-theme='dark'] .legal-viewer__doc h2 {
+  color: #e6ebf2;
+}
+
+html[data-theme='dark'] .legal-viewer__title { color: #e6ebf2; }
+html[data-theme='dark'] .legal-viewer__subtitle { color: #98a2b3; }
+html[data-theme='dark'] .legal-viewer__header { border-bottom-color: #263247; }
+html[data-theme='dark'] .legal-viewer__close {
+  background: #172132;
+  border-color: #263247;
+  color: #e6ebf2;
+}
+html[data-theme='dark'] .legal-viewer__close:hover {
+  background: #18304a;
+  border-color: #2f80ed;
+  color: #7fb5f5;
+}
+
+@media (max-width: 640px) {
+  .legal-viewer { padding: 12px; }
+  .legal-viewer__panel {
+    height: min(86vh, 760px);
+    max-height: calc(100vh - 24px);
+    border-radius: 12px;
+  }
+  .legal-viewer__header { padding: 14px 60px 12px 16px; }
+  .legal-viewer__title { font-size: 1rem; }
+  .legal-viewer__close { top: 10px; right: 10px; width: 34px; height: 34px; }
+}

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600" role="img" aria-label="Voiture berline">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f4f7fb"/>
+      <stop offset="1" stop-color="#e3eaf4"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="600" fill="url(#bg)"/>
+  <circle cx="640" cy="120" r="150" fill="#1e3a5f" opacity="0.05"/>
+  <circle cx="120" cy="500" r="110" fill="#1e3a5f" opacity="0.05"/>
+  <g fill="none" stroke="#1e3a5f" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" opacity="0.92">
+
+    <path d="M140 350l40-90c10-24 30-36 58-36h180c28 0 50 12 64 34l46 72 92 26c22 6 34 22 34 44v40H140v-40c0-24 12-40 36-46z" fill="#ffffff"/>
+    <circle cx="250" cy="446" r="48" fill="#ffffff"/>
+    <circle cx="590" cy="446" r="48" fill="#ffffff"/>
+   </g>
+</svg>

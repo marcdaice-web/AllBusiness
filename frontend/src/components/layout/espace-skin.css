@@ -1,0 +1,142 @@
+/* Habillage commun des espaces privés : mêmes cartes, boutons, tableaux,
+   formulaires et modales que l'espace Client particulier. */
+
+.client-app h1, .client-app h2, .client-app h3 { letter-spacing: -0.015em; }
+.client-app h1 { font-size: 26px; font-weight: 800; color: var(--cl-ink); margin: 0; }
+.client-app h2 { font-size: 16.5px; font-weight: 750; color: var(--cl-ink); }
+.client-app p { margin: 0; }
+
+/* En-tête de page */
+.client-app .page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; flex-wrap: wrap; margin-bottom: 20px; }
+.client-app .page-header h1 { font-size: 26px; font-weight: 800; margin: 0 0 4px; color: var(--cl-ink); }
+.client-app .page-header__subtitle { color: var(--cl-muted); font-size: 13px; max-width: 780px; margin: 0; }
+.client-app .page-header__actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+/* Cartes */
+.client-app .card, .client-app .shell-card, .client-app .dash-card, .client-app .list-card, .client-app .ring-card {
+  background: var(--cl-surface); border: 1px solid var(--cl-line); border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05); padding: 18px;
+}
+[data-theme='dark'] .client-app .card,
+[data-theme='dark'] .client-app .shell-card,
+[data-theme='dark'] .client-app .dash-card { box-shadow: none; }
+.client-app .card-note { font-size: 12.2px; color: var(--cl-muted); }
+
+/* Boutons */
+.client-app .btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  min-height: 38px; padding: 8px 15px; border-radius: 10px;
+  font-size: 13px; font-weight: 650; cursor: pointer; border: 1px solid transparent;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+.client-app .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.client-app .btn--primary { background: linear-gradient(180deg, #2563eb, #1e40af); color: #ffffff; box-shadow: 0 8px 20px -12px rgba(30, 64, 175, 0.75); }
+.client-app .btn--primary:hover:not(:disabled) { background: linear-gradient(180deg, #2563eb, #1d4ed8); }
+.client-app .btn--secondary { background: var(--cl-surface); color: var(--cl-ink); border-color: var(--cl-line-strong); }
+.client-app .btn--secondary:hover:not(:disabled) { background: var(--cl-surface-2); }
+.client-app .btn--ghost { background: transparent; color: var(--cl-primary); border-color: transparent; }
+.client-app .btn--ghost:hover:not(:disabled) { background: var(--cl-primary-soft); }
+.client-app .btn--danger { background: var(--cl-danger); color: #ffffff; }
+.client-app .btn--sm { min-height: 32px; padding: 5px 11px; font-size: 12.2px; }
+.client-app .btn--compact { min-height: 30px; padding: 4px 9px; font-size: 11.8px; }
+
+/* Badges */
+.client-app .badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-size: 11.4px; font-weight: 700; border: 1px solid var(--cl-line-strong); background: var(--cl-surface-2); color: var(--cl-ink-soft); }
+.client-app .badge::before { content: ''; width: 6px; height: 6px; border-radius: 99px; background: currentColor; }
+.client-app .badge--info { background: var(--cl-primary-soft); color: var(--cl-primary); border-color: var(--cl-line-strong); }
+.client-app .badge--success { background: var(--cl-ok-soft); color: var(--cl-ok); border-color: var(--cl-line-strong); }
+.client-app .badge--warning { background: var(--cl-warn-soft); color: var(--cl-warn); border-color: var(--cl-line-strong); }
+.client-app .badge--danger { background: var(--cl-danger-soft); color: var(--cl-danger); border-color: var(--cl-danger); }
+
+/* Alertes */
+.client-app .alert { display: flex; gap: 9px; padding: 11px 13px; border-radius: 12px; font-size: 12.8px; border: 1px solid var(--cl-line); background: var(--cl-surface-2); color: var(--cl-ink-soft); margin-bottom: 14px; }
+.client-app .alert--info { background: var(--cl-primary-soft); border-color: var(--cl-line-strong); color: var(--cl-ink-soft); }
+.client-app .alert--success { background: var(--cl-ok-soft); border-color: var(--cl-line-strong); color: var(--cl-ink-soft); }
+.client-app .alert--warning { background: var(--cl-warn-soft); border-color: var(--cl-line-strong); }
+.client-app .alert--error { background: var(--cl-danger-soft); border-color: var(--cl-danger); color: var(--cl-danger); }
+
+/* Formulaires */
+.client-app .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+.client-app .field label { font-size: 12px; font-weight: 650; color: var(--cl-ink-soft); }
+.client-app .field input, .client-app .field select, .client-app .field textarea,
+.client-app .input, .client-app .select, .client-app .textarea {
+  width: 100%; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--cl-line-strong);
+  background: var(--cl-surface); color: var(--cl-ink); font: inherit; font-size: 13.2px;
+}
+.client-app .field input:focus, .client-app .field select:focus, .client-app .field textarea:focus { outline: none; border-color: var(--cl-primary); box-shadow: 0 0 0 3px var(--cl-primary-soft); }
+.client-app .field__error { color: var(--cl-danger); font-size: 11.6px; }
+.client-app .field__help { color: var(--cl-muted); font-size: 11.6px; }
+.client-app .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.client-app .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+
+/* Tableaux */
+.client-app .table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--cl-line); border-radius: 14px; background: var(--cl-surface); }
+.client-app .data-table { width: 100%; border-collapse: collapse; font-size: 12.8px; min-width: 640px; }
+.client-app .data-table thead th { text-align: left; padding: 10px 12px; font-size: 10.8px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--cl-muted); background: var(--cl-surface-2); border-bottom: 1px solid var(--cl-line); }
+.client-app .data-table td { padding: 11px 12px; border-bottom: 1px solid var(--cl-line); color: var(--cl-ink); vertical-align: middle; }
+.client-app .data-table tbody tr:last-child td { border-bottom: none; }
+.client-app .data-table tbody tr:hover { background: var(--cl-surface-2); }
+.client-app .table-actions-head, .client-app .table-actions { text-align: right; }
+.client-app .money, .client-app .mono { font-variant-numeric: tabular-nums; }
+
+/* Statistiques */
+.client-app .stat, .client-app .stat-card { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 15px 16px; border-radius: 16px; border: 1px solid var(--cl-line); background: var(--cl-surface); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05); }
+.client-app .stat-grid, .client-app .dash-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 13px; }
+.client-app .stat__value, .client-app .stat-card__value { font-size: 23px; font-weight: 800; color: var(--cl-ink); line-height: 1.15; }
+.client-app .stat__label, .client-app .stat-card__label { font-size: 11.8px; font-weight: 600; color: var(--cl-muted); }
+.client-app .stat__foot { font-size: 11.2px; color: var(--cl-muted); }
+.client-app .stat__icon, .client-app .stat-card__icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--cl-primary-soft); color: var(--cl-primary); }
+
+/* Modales */
+.client-app .modal { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 20px; }
+.client-app .modal__backdrop { position: absolute; inset: 0; background: rgba(6, 12, 24, 0.72); }
+.client-app .modal__panel { position: relative; width: min(680px, 100%); max-height: 90vh; overflow-y: auto; background: var(--cl-surface); border-radius: 18px; border: 1px solid var(--cl-line); box-shadow: var(--cl-shadow-lg); }
+.client-app .modal__header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 18px; border-bottom: 1px solid var(--cl-line); }
+.client-app .modal__header h2 { font-size: 16px; }
+.client-app .modal__close { border: none; background: var(--cl-surface-2); color: var(--cl-ink); width: 30px; height: 30px; border-radius: 8px; cursor: pointer; font-size: 16px; }
+.client-app .modal__body { padding: 16px 18px 18px; }
+
+/* Divers */
+.client-app .spinner { display: flex; align-items: center; gap: 9px; color: var(--cl-muted); font-size: 13px; padding: 22px 0; }
+.client-app .spinner span { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--cl-line-strong); border-top-color: var(--cl-primary); animation: clSpin 0.8s linear infinite; }
+@keyframes clSpin { to { transform: rotate(360deg); } }
+.client-app .empty-state { padding: 26px 16px; text-align: center; color: var(--cl-muted); font-size: 12.9px; border: 1px dashed var(--cl-line-strong); border-radius: 14px; background: var(--cl-surface); }
+.client-app .section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 22px 0 10px; flex-wrap: wrap; }
+.client-app .section-head h2 { font-size: 15.5px; font-weight: 750; }
+.client-app .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 999px; background: var(--cl-surface-2); border: 1px solid var(--cl-line); color: var(--cl-ink-soft); font-size: 11.4px; }
+.client-app .chip--sel { background: var(--cl-primary-soft); color: var(--cl-primary); border-color: var(--cl-line-strong); }
+.client-app .breadcrumb { font-size: 12px; color: var(--cl-muted); margin-bottom: 8px; }
+.client-app .dash-hero { background: linear-gradient(115deg, #1e3a8a 0%, #1d4ed8 55%, #2563eb 100%); color: #ffffff; border-radius: 20px; padding: 24px 26px; display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-bottom: 18px; }
+.client-app .dash-hero h1, .client-app .dash-hero h2 { color: #ffffff; }
+.client-app .dash-hero p { color: rgba(255,255,255,0.86); }
+
+@media (max-width: 720px) {
+  .client-app .grid-2, .client-app .grid-3 { grid-template-columns: 1fr; }
+  .client-app h1, .client-app .page-header h1 { font-size: 22px; }
+  .client-app .client-content { padding: 16px 14px 38px; }
+}
+
+/* Cartes d'indicateurs : aucun trait décoratif, rendu net comme le Client particulier. */
+.client-app .stat::before { display: none; }
+.client-app .stat { overflow: visible; }
+
+/* Lisibilité des tableaux : badges et boutons jamais coupés. */
+.client-app .badge, .client-app .chip, .client-app .btn { white-space: nowrap; }
+.client-app .data-table th { white-space: nowrap; }
+.client-app .table-wrap { box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05); }
+
+.client-app .data-table td { white-space: nowrap; }
+.client-app .data-table td .stat__icon, .client-app .data-table td .badge { white-space: nowrap; }
+
+/* ---------- Cohérence des tableaux dans tous les espaces ---------- */
+.client-app table th { text-align: left; white-space: nowrap; }
+.client-app table td { white-space: normal; word-break: break-word; }
+.client-app table thead tr { border-bottom: 1px solid var(--line); }
+.client-app table tfoot th { background: var(--surface2); border-bottom: 0; }
+
+/* ---------- Hartlage secondaire (all espaces) : tableaux existants ---------- */
+.client-app .table-wrap { box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); }
+.client-app table th { white-space: nowrap; }
+.client-app table td { white-space: normal; word-break: break-word; }
+.client-app table thead tr { border-bottom: 1px solid var(--line); }
+.client-app table tfoot th { background: var(--surface2); border-bottom: 0; }

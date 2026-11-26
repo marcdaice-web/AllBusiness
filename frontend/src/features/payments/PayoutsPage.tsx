@@ -1,4 +1,4 @@
-// Reversements — préparés par la finance, validés par un second valideur distinct (R4), payés avec reçu.
+// Reversements -- ALL BUSINESS : préparation, double validation, paiement, Reçu.
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError } from '../../api/client';
 import { payoutsApi, type PayoutItem } from '../../api/endpoints';
@@ -53,7 +53,7 @@ export function PayoutsPage() {
       setCreating(false);
       void load();
     } catch (err) {
-      setCreateError(err instanceof ApiError ? err.message : 'Préparation refusée (mission pas terminée, reversement déjà payé…).');
+      setCreateError(err instanceof ApiError ? err.message : 'Préparation refuse (mission pas terminé, reversement dj pay...).');
     }
   };
 
@@ -61,10 +61,16 @@ export function PayoutsPage() {
 
   return (
     <>
-      <PageHeader title="Reversements prestataires" subtitle="Montant dû = encaissements confirmés − commissions 5 % − remboursements." />
+      <PageHeader
+        title="Reversements prestataires"
+        subtitle="Montant d = encaissements CONFIRMÉS  commissions 5 %  remboursements."
+      />
       {can('payout.prepare') ? <Button onClick={() => setCreating(true)}>+ Préparer un reversement</Button> : null}
       {error ? <Alert kind="success">{error}</Alert> : null}
-      {items.length === 0 ? <Empty>Aucun reversement à l'écran.</Empty> : (
+
+      {items.length === 0 ? (
+        <Empty>Aucun reversement  l'écran.</Empty>
+      ) : (
         <DataTable
           columns={[
             { key: 'id', header: 'Référence' },
@@ -104,7 +110,7 @@ export function PayoutsPage() {
         {createError ? <Alert kind="error">{createError}</Alert> : null}
         <form onSubmit={prepare}>
           <Input label="Public ID de la mission" value={form.missionPublicId} onChange={(v) => setForm({ ...form, missionPublicId: v })} required />
-          <Input label="Numero Mobile Money du prestataire" value={form.accountNumber} onChange={(v) => setForm({ ...form, accountNumber: v })} />
+          <Input label="Numéro Mobile Money du prestataire" value={form.accountNumber} onChange={(v) => setForm({ ...form, accountNumber: v })} />
           <select className="field" onChange={(e) => setForm({ ...form, method: e.target.value })} defaultValue={form.method}>
             <option value="mtn_momo">MTN Mobile Money</option>
             <option value="airtel_money">Airtel Money</option>
