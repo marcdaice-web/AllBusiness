@@ -246,59 +246,55 @@ export function OpsAssistantPage() {
       {loading ? <AgentSpinner label="Chargement des demandes validées…" /> : null}
 
       {!loading ? (
-        <>
-        <div className="ops-filters ops-ai-filters">
-          <div className="ops-filters__row">
-          <label className="cp-field ops-filter-search">
-            <span>Recherche dans les demandes validées</span>
-            <div className="cp-search">
-              <Search size={17} />
-              <input
-                className="cp-input"
-                placeholder="Référence, client, objet, secteur…"
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') setSearchInput(searchInput); }}
-              />
+        <div className="ops-ai-layout">
+          <div className="ops-ai-filters-line">
+            <div className="ops-filters__row">
+              <label className="cp-field ops-filter-search">
+                <span>Recherche dans les demandes validées</span>
+                <input
+                  className="cp-input"
+                  placeholder="Références, client, objet, secteur…"
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') setSearchInput(searchInput); }}
+                />
+              </label>
+              <label className="cp-field">
+                <span>Secteur</span>
+                <select className="cp-select" value={sectorFilter} onChange={(e) => setSectorFilter(e.target.value)}>
+                  <option value="">Tous les secteurs</option>
+                  {sectors.map((sector) => <option key={sector} value={sector}>{sector}</option>)}
+                </select>
+              </label>
+              <label className="cp-field">
+                <span>Localisation</span>
+                <select className="cp-select" value={areaFilter} onChange={(e) => setAreaFilter(e.target.value)}>
+                  <option value="">Toutes les zones</option>
+                  {areas.map((area) => <option key={area} value={area}>{area}</option>)}
+                </select>
+              </label>
+              <label className="cp-field">
+                <span>Demande à analyser</span>
+                <select className="cp-select" value={selected ?? ''} onChange={(e) => chooseRequest(e.target.value || null)}>
+                  <option value="">Sélectionner une demande</option>
+                  {visible.map((r) => (
+                    <option key={r.publicId} value={r.publicId}>{r.reference} — {r.title}</option>
+                  ))}
+                </select>
+              </label>
             </div>
-          </label>
-          <label className="cp-field">
-            <span>Secteur</span>
-            <select className="cp-select" value={sectorFilter} onChange={(e) => setSectorFilter(e.target.value)}>
-              <option value="">Tous les secteurs</option>
-              {sectors.map((sector) => <option key={sector} value={sector}>{sector}</option>)}
-            </select>
-          </label>
-          <label className="cp-field">
-            <span>Localisation</span>
-            <select className="cp-select" value={areaFilter} onChange={(e) => setAreaFilter(e.target.value)}>
-              <option value="">Toutes les zones</option>
-              {areas.map((area) => <option key={area} value={area}>{area}</option>)}
-            </select>
-          </label>
-          <label className="cp-field">
-            <span>Demande à analyser</span>
-            <select className="cp-select" value={selected ?? ''} onChange={(e) => chooseRequest(e.target.value || null)}>
-              <option value="">Sélectionner une demande</option>
-              {visible.map((r) => (
-                <option key={r.publicId} value={r.publicId}>{r.reference} · {r.title}</option>
-              ))}
-            </select>
-          </label>
+            <div className="ops-filters__actions">
+              <button type="button" className="cp-btn cp-btn--primary cp-btn--sm" onClick={() => setSearchInput(searchInput)}>
+                <Search size={14} /> Rechercher
+              </button>
+              <button type="button" className="cp-btn cp-btn--ghost cp-btn--sm" onClick={() => { setSearchInput(''); setSectorFilter(''); setAreaFilter(''); }}>
+                <RotateCcw size={14} /> Réinitialiser
+              </button>
+              <span className="cp-hint">{visible.length} demande(s) validée(s)</span>
+            </div>
           </div>
-          <div className="ops-filters__actions">
-            <button type="button" className="cp-btn cp-btn--primary cp-btn--sm" onClick={() => setSearchInput(searchInput)}>
-              <Search size={14} /> Rechercher
-            </button>
-            <button type="button" className="cp-btn cp-btn--ghost cp-btn--sm" onClick={() => { setSearchInput(''); setSectorFilter(''); setAreaFilter(''); }}>
-              <RotateCcw size={14} /> Réinitialiser
-            </button>
-            <span className="cp-hint">{visible.length} demande(s) validée(s)</span>
-          </div>
-        </div>
         <div className="ops-empty-gap" />
 
-        <div className="ops-ai-layout">
           <aside className="cp-card ops-ai-side">
             <div className="cp-card__head">
               <div><h2>Demandes à attribuer</h2><p>Dossiers validés par les opérations.</p></div>
@@ -510,7 +506,6 @@ export function OpsAssistantPage() {
             ) : null}
           </div>
         </div>
-        </>
       ) : null}
 
       {decisionMode ? (

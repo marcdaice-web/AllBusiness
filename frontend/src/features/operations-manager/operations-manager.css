@@ -766,6 +766,38 @@
 .ops-filters__actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ops-filters__actions .cp-hint { margin-left: auto; }
 .ops-empty-gap { height: 22px; }
+
+/* Assistant intelligent : ligne de filtres unique */
+.ops-ai-filters-line {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--cp-line);
+  border-radius: var(--cp-radius-lg);
+  background: var(--cp-surface);
+  margin-bottom: 14px;
+}
+.ops-ai-filters-line .ops-filters__row {
+  align-items: flex-end;
+}
+.ops-ai-filters-line .cp-field > span {
+  font-size: 11.6px;
+  font-weight: 650;
+  display: block;
+  margin-bottom: 3px;
+}
+.ops-ai-filters-line .cp-input,
+.ops-ai-filters-line .cp-select {
+  min-height: 42px;
+  font-size: 13.4px;
+}
+.ops-ai-filters-line .cp-input { width: 100%; }
+.ops-ai-filters-line .ops-filters__actions {
+  padding-top: 4px;
+  border-top: 1px solid var(--cp-line);
+  margin-top: 8px;
+  padding-bottom: 2px;
+}
 .ops-signature-title { display: flex; align-items: center; gap: 6px; }
 .ops-signature-card--agent {
   grid-column: span 1;

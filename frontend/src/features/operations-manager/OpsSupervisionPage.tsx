@@ -77,7 +77,7 @@ export function OpsSupervisionPage() {
   const [params, setParams] = useSearchParams();
   const [missions, setMissions] = useState<MissionDetail[]>([]);
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
-  const [section, setSection] = useState<Section>('demarrees');
+  const [section, setSection] = useState<Section>('autorisees');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -277,7 +277,7 @@ export function OpsSupervisionPage() {
       {notice ? <div className="cp-alert cp-alert--success">{notice}</div> : null}
 
       <div className="ops-step-badges ops-suivi-badges--5" role="tablist" aria-label="Sections des missions">
-        {(['autorisees', 'demarrees', 'terminees', 'retard', 'suspendues'] as Section[]).map((key) => (
+        {(['autorisees', 'terminees', 'demarrees', 'retard', 'suspendues'] as Section[]).map((key) => (
           <button
             key={key}
             type="button"

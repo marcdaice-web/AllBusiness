@@ -66,7 +66,7 @@ function matchesNode(p: ProviderRow, node: string): boolean {
 export function OpsProvidersPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const [tab, setTab] = useState<Tab>('disponibles');
+  const [tab, setTab] = useState<Tab>('affectations');
   const [providers, setProviders] = useState<ProviderRow[]>([]);
   const [missions, setMissions] = useState<MissionDetail[]>([]);
   const [requests, setRequests] = useState<RequestItem[]>([]);
@@ -380,13 +380,18 @@ export function OpsProvidersPage() {
             <div className="ops-filters__row">
             <label className="cp-field ops-filter-search">
               <span>Recherche</span>
-              <input
-                className="cp-input"
-                placeholder="Nom, compétence, zone…"
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') setSearch(searchInput); }}
-              />
+              <div className="ops-search-line">
+                <input
+                  className="cp-input"
+                  placeholder="Nom, compétence, zone…"
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') setSearch(searchInput); }}
+                />
+                <button type="button" className="cp-btn cp-btn--primary cp-btn--sm" onClick={() => setSearch(searchInput)}>
+                  <Search size={14} /> Rechercher
+                </button>
+              </div>
             </label>
             <label className="cp-field">
               <span>Secteur</span>
@@ -419,9 +424,6 @@ export function OpsProvidersPage() {
             </label>
             </div>
             <div className="ops-filters__actions">
-              <button type="button" className="cp-btn cp-btn--primary cp-btn--sm" onClick={() => setSearch(searchInput)}>
-                <Search size={14} /> Rechercher
-              </button>
               <button type="button" className="cp-btn cp-btn--ghost cp-btn--sm" onClick={resetFilters}>
                 <RotateCcw size={14} /> Réinitialiser
               </button>

@@ -484,32 +484,7 @@ export function OpsOrdersPage() {
         </section>
       ) : null}
 
-      <div className="ops-order-actions" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-        <button
-          type="button"
-          className="cp-btn cp-btn--primary cp-btn--sm ops-action-btn"
-          onClick={() => void prepareOrder()}
-        >
-          <FileText size={14} /> Préparer
-        </button>
-        <button
-          type="button"
-          className="cp-btn cp-btn--primary cp-btn--sm ops-action-btn"
-          disabled={!active}
-          onClick={() => void downloadPdf(active?.publicId ?? '')}
-        >
-          <Eye size={14} /> Voir le PDF
-        </button>
-        <button
-          type="button"
-          className="cp-btn cp-btn--primary cp-btn--sm ops-action-btn"
-          onClick={() => void downloadOrderTemplatePdf()}
-        >
-          <Download size={14} /> Télécharger
-        </button>
-      </div>
-
-      <div className="ops-step-badges" role="tablist" aria-label="Étapes des ordres de mission">
+      <div className="ops-step-badges ops-orders-badges" role="tablist" aria-label="Étapes des ordres de mission">
         {SECTIONS.map((item) => {
           return (
             <button
