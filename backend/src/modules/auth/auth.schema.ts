@@ -5,7 +5,7 @@ import {
   isBirthDateAccepted,
   normalizePhoneFor,
   phoneErrorFor,
-} from '../../../../shared/src/geo/index.js';
+} from '@shared/geo/index.js';
 
 const email = z.string().email('Adresse e-mail invale.').max(190);
 

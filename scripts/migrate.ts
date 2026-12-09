@@ -17,6 +17,8 @@ function loadEnvFile(p: string): void {
 }
 loadEnvFile(path.join(root, 'backend', '.env'));
 loadEnvFile(path.join(root, '.env'));
+loadEnvFile(path.join(root, 'backend', '.env.production.example'));
+
 
 const dbName = process.argv[2] || process.env.DB_NAME || 'all_business';
 const host = process.env.DB_HOST || '127.0.0.1';

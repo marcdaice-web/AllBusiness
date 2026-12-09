@@ -9,7 +9,7 @@ import { notify } from '../../common/utils/notifications.js';
 import { issueOtp, consumeOtp } from './otp.service.js';
 import * as repo from './auth.repository.js';
 import { normalizeIdentifier } from './auth.schema.js';
-import { normalizePhoneFor } from '../../../../shared/src/geo/index.js';
+import { normalizePhoneFor } from '@shared/geo/index.js';
 import { getSetting } from '../../common/utils/settings.js';
 import type { LoginInput, RegisterInput } from './auth.schema.js';
 import { randomBytes } from 'node:crypto';
