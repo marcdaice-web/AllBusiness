@@ -161,11 +161,6 @@ export function HomePage() {
     return map;
   }, [sectors]);
 
-  const otherSectors = useMemo(() => {
-    const featured = new Set(FEATURED_SECTORS.map((s) => normalize(s.name)));
-    return sectors.filter((sector) => !featured.has(normalize(sector.name))).slice(0, 4);
-  }, [sectors]);
-
   const promoShowcase = useMemo(() => filterShowcase(PROMO_SHOWCASE, promoQuery, promoFilter), [promoQuery, promoFilter]);
 
   const featuredProviders = providers.slice(0, 3);
@@ -276,17 +271,6 @@ export function HomePage() {
               );
             })}
           </div>
-          {otherSectors.length > 0 ? (
-            <div className="ab-sector-more">
-              <span className="ab-sector-more__label">Autres secteurs disponibles :</span>
-              {otherSectors.map((sector) => (
-                <Link key={sector.id} className="ab-sector-chip" to={`/professionnels?sector=${sector.id}`}>
-                  {sector.name}
-                </Link>
-              ))}
-              <Link className="ab-sector-chip ab-sector-more__all" to="/professionnels">Tous les secteurs →</Link>
-            </div>
-          ) : null}
         </section>
 
         {/* ---------- PROMOTIONS ---------- */}
