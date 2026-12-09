@@ -25,7 +25,6 @@ tmp/
 *.webp
 *.pdf
 tmp/*
-frontend/public/img/
 Images_projet/
 
 # artefacts cjs/js jetables
@@ -58,14 +57,18 @@ tmp/**
 # macos
 .DS_Store
 
-# Images du projet à publier
+# Images du projet ï¿½ publier
 !Images/
 !Images/**/*.jpeg
 !Images_projet/
 !Images_projet/**/*.jpeg
 
-# Images du projet à publier
+# Images du projet ï¿½ publier
 !Images/
 !Images/**/*.jpeg
 !Images_projet/
 !Images_projet/**/*.jpeg
+
+# Images publiques du frontend (doivent etre deployees)
+!frontend/public/img/
+!frontend/public/img/**
