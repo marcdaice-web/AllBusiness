@@ -1,14 +1,16 @@
 import { AppError } from '../../common/errors/app-error.js';
 import { execute, query, queryOne, withTransaction, type PoolConnection } from '../../config/database.js';
 import { audit } from '../../common/utils/audit.js';
-import { notify } from '../../common/utils/notifications.js';
+import { notify, notifyRoles } from '../../common/utils/notifications.js';
 import { ensureUnique } from '../../common/utils/reference-generator.js';
-import { closureDelayHours, defaultCommissionBp, getNumber } from '../../common/utils/settings.js';
+import { closureDelayHours, defaultCommissionBp, getNumber, getSetting } from '../../common/utils/settings.js';
 import { pctToBp } from '../../common/utils/money.js';
 import { toCamel } from '../../common/utils/normalize.js';
+import { assertDateRange, normalizeInputDate } from '../../common/utils/date-validation.js';
 import { issueReceipt } from '../receipts/receipts.service.js';
 import { checkProviderEligibility } from '../providers/providers.service.js';
 import { readActiveTemplate } from './mission-template.service.js';
+import path from 'node:path';
 
 export interface Actor {
   id: number;
@@ -166,6 +168,8 @@ export async function createMission(
   if (!Number.isSafeInteger(input.amount) || input.amount <= 0) {
     throw AppError.validation('Montant invalide (entier FCFA positif attendu)');
   }
+  // Nouvelle mission : début futur et fin strictement postérieure au début.
+  assertDateRange(input.startDate, input.endDate, { label: 'mission' });
   const amount = input.amount;
 
   const request = await queryOne<{ id: number; client_user_id: number; title: string; description: string; location: string; category_id: number | null; status: string }>(
@@ -413,6 +417,8 @@ export async function sendOrder(actor: Actor, missionPublicId: string, signature
     title: 'Nouvel ordre de mission',
     body: `Ordre de mission ${missionPublicId} à examiner (montant ${mission.amount} FCFA).`,
     channel: 'in_app',
+    link: '/missions/' + missionPublicId,
+    senderLabel: 'ALL BUSINESS — Opérations',
   });
   await notify({
     userId: mission.client_user_id,
@@ -426,12 +432,26 @@ export async function sendOrder(actor: Actor, missionPublicId: string, signature
 }
 
 /** Acceptation / refus du prestataire (§8.4). Le refus conserve la demande. */
+/** Tracé de signature (PNG en data URL) validé avant enregistrement. */
+function cleanSignatureImage(value?: string | null): string | null {
+  if (!value) return null;
+  const image = value.trim();
+  if (!/^data:image\/png;base64,[A-Za-z0-9+/=\s]+$/.test(image)) {
+    throw AppError.validation('La signature dessinée est illisible — recommencez le tracé');
+  }
+  if (image.length > 2_500_000) {
+    throw AppError.validation('La signature dessinée est trop volumineuse');
+  }
+  return image;
+}
+
 export async function respondToOrder(
   actor: Actor,
   missionPublicId: string,
   decision: 'accept' | 'decline',
   reason?: string,
   signatureName?: string,
+  signatureImage?: string,
 ) {
   const mission = await getMission(missionPublicId);
   assertProvider(mission, actor);
@@ -459,6 +479,16 @@ export async function respondToOrder(
       title: 'Mission refusée par le prestataire',
       body: `Le prestataire a refusé la mission ${missionPublicId} : ${reason}`,
       channel: 'in_app',
+      link: '/missions/' + missionPublicId,
+      senderLabel: 'Prestataire',
+    });
+    await notifyRoles(['ops_manager'], {
+      event: 'mission.refused',
+      title: 'Mission refusée par le prestataire',
+      body: `Le prestataire a refusé la mission ${missionPublicId}. Motif : ${reason}`,
+      channel: 'in_app',
+      link: '/missions/' + missionPublicId,
+      senderLabel: 'Prestataire',
     });
     // La demande initiale n'est PAS effacée (§8.4).
     return { publicId: missionPublicId, status: 'refused' };
@@ -484,13 +514,15 @@ export async function respondToOrder(
     });
   }
 
+  const signatureTrace = cleanSignatureImage(signatureImage);
   const next: MissionStatus = mission.deposit_amount > 0 ? 'deposit_pending' : 'accepted';
   await withTransaction(async (conn) => {
     await conn.query(
       `UPDATE mission_orders
-       SET provider_signer_name = ?, provider_signed_at = COALESCE(provider_signed_at, NOW())
+       SET provider_signer_name = ?, provider_signed_at = COALESCE(provider_signed_at, NOW()),
+           provider_signature_image = COALESCE(?, provider_signature_image)
        WHERE mission_id = ? ORDER BY version DESC LIMIT 1`,
-      [providerSignature.slice(0, 160), mission.id],
+      [providerSignature.slice(0, 160), signatureTrace, mission.id],
     );
     await transition(conn, mission, next, actor.id);
   });
@@ -501,7 +533,7 @@ export async function respondToOrder(
     action: 'mission.accepted',
     entityType: 'mission',
     entityId: missionPublicId,
-    context: { providerSignature },
+    context: { providerSignature, signatureImage: Boolean(signatureTrace) },
   });
   await notify({
     userId: mission.client_user_id,
@@ -512,9 +544,528 @@ export async function respondToOrder(
         ? `La mission ${missionPublicId} est acceptée. Acompte de ${mission.deposit_amount} FCFA à régler avant démarrage.`
         : `La mission ${missionPublicId} est acceptée.`,
     channel: 'in_app',
+    link: '/missions/' + missionPublicId,
+    senderLabel: 'Prestataire',
+  });
+  // Le responsable des opérations reçoit l'ordre signé et poursuit le circuit.
+  await notifyRoles(['ops_manager'], {
+    event: 'mission.provider_signed',
+    title: 'Ordre de mission signé par le prestataire',
+    body: `Le prestataire a accepté et signé l’ordre de mission ${missionPublicId}. Vérifiez la signature puis apposez la signature finale.`,
+    channel: 'in_app',
+    link: '/missions/' + missionPublicId,
+    senderLabel: 'Prestataire',
   });
 
   return { publicId: missionPublicId, status: next };
+}
+
+/* ------------------------------------------------------------------ */
+/* Circuit de signature de l'ordre : opérations puis validation        */
+/* financière. Chaque étape est horodatée et conservée dans l'ordre.   */
+/* ------------------------------------------------------------------ */
+
+export interface OrderCircuitRow {
+  id: number;
+  version: number;
+  sent_at: Date | null;
+  agent_signer_name: string | null;
+  agent_signed_at: Date | null;
+  provider_signer_name: string | null;
+  provider_signed_at: Date | null;
+  provider_signature_image?: string | null;
+  ops_signature_image?: string | null;
+  ops_verified_at: Date | null;
+  ops_signer_name: string | null;
+  ops_signed_at: Date | null;
+  returned_for_correction_at: Date | null;
+  correction_reason: string | null;
+  finance_submitted_at: Date | null;
+  finance_validator_name: string | null;
+  finance_signature_image: string | null;
+  finance_signed_at: Date | null;
+  finance_validated_at: Date | null;
+  finance_decision: 'approved' | 'rejected' | null;
+  finance_reason: string | null;
+}
+
+async function readLatestOrder(missionId: number): Promise<OrderCircuitRow | null> {
+  return queryOne<OrderCircuitRow>(
+    `SELECT id, version, sent_at, agent_signer_name, agent_signed_at,
+            provider_signer_name, provider_signed_at, provider_signature_image, ops_signature_image,
+            ops_verified_at, ops_signer_name, ops_signed_at, returned_for_correction_at, correction_reason,
+                        finance_submitted_at, finance_validator_name, finance_validated_at,
+            finance_signature_image, finance_signed_at,
+            finance_decision, finance_reason
+         FROM mission_orders WHERE mission_id = ? ORDER BY version DESC LIMIT 1`,
+    [missionId],
+  );
+}
+
+/** Contrôle de disponibilité des informations nécessaires au PDF. */
+export function orderMissingFields(mission: Record<string, any>): string[] {
+  const missing: string[] = [];
+  if (!mission.clientFirstName && !mission.clientLastName) missing.push('Identité du client');
+  if (!mission.providerFirstName && !mission.providerLastName) missing.push('Identité du prestataire');
+  if (!mission.title) missing.push('Objet de la mission');
+  if (!mission.location) missing.push('Lieu d’intervention');
+  if (!mission.startDate) missing.push('Date de démarrage');
+  if (!mission.endDate) missing.push('Date de fin');
+  if (!mission.amount || Number(mission.amount) <= 0) missing.push('Montant convenu');
+  if (mission.depositAmount === null || mission.depositAmount === undefined) missing.push('Acompte requis');
+  return missing;
+}
+
+/** Vérification de la signature du prestataire par le responsable des opérations. */
+export async function verifyOrderSignature(actor: Actor, missionPublicId: string) {
+  if (!actor.permissions.has('mission.send_order')) {
+    throw AppError.forbidden('Seul le responsable des opérations peut vérifier la signature');
+  }
+  const mission = await getMission(missionPublicId);
+  const order = await readLatestOrder(mission.id);
+  if (!order) throw AppError.notFound('Aucun ordre de mission pour cette mission');
+  if (!order.provider_signed_at) {
+    throw AppError.badRequest('Le prestataire n’a pas encore signé l’ordre de mission');
+  }
+  await execute(null, 'UPDATE mission_orders SET ops_verified_at = NOW() WHERE id = ?', [order.id]);
+  await audit({
+    actorId: actor.id,
+    actorLabel: actor.publicId,
+    action: 'mission.order_signature_verified',
+    entityType: 'mission',
+    entityId: missionPublicId,
+    context: { orderId: order.id, providerSigner: order.provider_signer_name },
+  });
+  const updated = await readLatestOrder(mission.id);
+  const detail = (await getMissionDetail(actor, missionPublicId)) as Record<string, any>;
+  return { ...toCamel(updated ?? order), missing: orderMissingFields(detail) };
+}
+
+/** Signature finale du responsable des opérations (après vérification). */
+export async function signOrderByOperations(
+  actor: Actor,
+  missionPublicId: string,
+  signatureName: string,
+  signatureImage?: string,
+) {
+  if (!actor.permissions.has('mission.send_order')) {
+    throw AppError.forbidden('Seul le responsable des opérations peut apposer la signature finale');
+  }
+  const signature = signatureName?.trim();
+  if (!signature || signature.length < 3) {
+    throw AppError.validation('La signature nominative du responsable est obligatoire');
+  }
+  const mission = await getMission(missionPublicId);
+  const order = await readLatestOrder(mission.id);
+  if (!order) throw AppError.notFound('Aucun ordre de mission pour cette mission');
+  if (!order.provider_signed_at) {
+    throw AppError.badRequest('La signature du prestataire est requise avant la signature finale');
+  }
+  if (!order.ops_verified_at) {
+    throw AppError.badRequest('Vérifiez d’abord la signature du prestataire sur le document retourné');
+  }
+  if (order.finance_decision === 'approved') {
+    throw AppError.badRequest('Cet ordre est déjà validé financièrement');
+  }
+  const signatureTrace = cleanSignatureImage(signatureImage);
+  await execute(
+    null,
+    `UPDATE mission_orders
+     SET ops_signer_name = ?, ops_signed_at = NOW(),
+         ops_signature_image = COALESCE(?, ops_signature_image),
+         returned_for_correction_at = NULL, correction_reason = NULL,
+         finance_decision = NULL, finance_reason = NULL,
+         finance_submitted_at = NOW()
+     WHERE id = ?`,
+    [signature.slice(0, 160), signatureTrace, order.id],
+  );
+  await audit({
+    actorId: actor.id,
+    actorLabel: actor.publicId,
+    action: 'mission.order_signed_operations',
+    entityType: 'mission',
+    entityId: missionPublicId,
+    context: { orderId: order.id, signer: signature },
+  });
+  await audit({
+    actorId: actor.id,
+    actorLabel: actor.publicId,
+    action: 'mission.order_submitted_finance',
+    entityType: 'mission',
+    entityId: missionPublicId,
+    context: { orderId: order.id },
+  });
+  await notify({
+    userId: mission.client_user_id,
+    event: 'mission.order_signed_operations',
+    title: 'Ordre de mission signé',
+    body: `L’ordre de mission ${missionPublicId} a reçu la signature finale du responsable des opérations.`,
+    link: '/missions/' + missionPublicId,
+    senderLabel: 'ALL BUSINESS — Opérations',
+  });
+  if (mission.provider_user_id) {
+    await notify({
+      userId: mission.provider_user_id,
+      event: 'mission.order_signed_operations',
+      title: 'Votre ordre de mission est signé',
+      body: `L’ordre de mission ${missionPublicId} est signé par le responsable des opérations. Consultez le document signé dans votre espace.`,
+      link: '/missions/' + missionPublicId,
+      senderLabel: 'ALL BUSINESS — Opérations',
+    });
+  }
+  await notifyRoles(['finance_validator'], {
+    event: 'mission.order_finance_review',
+    title: 'Ordre de mission à valider financièrement',
+    body: `L’ordre de mission ${missionPublicId} est signé par le prestataire et le responsable des opérations. Validation financière attendue.`,
+    link: '/espace-finance',
+    senderLabel: 'Responsable des opérations',
+  });
+  const updated = await readLatestOrder(mission.id);
+  return toCamel(updated ?? order);
+}
+
+/** Transmission au responsable financier, après signature finale des opérations. */
+export async function submitOrderToFinance(actor: Actor, missionPublicId: string) {
+  if (!actor.permissions.has('mission.send_order')) {
+    throw AppError.forbidden('Seul le responsable des opérations peut transmettre au financier');
+  }
+  const mission = await getMission(missionPublicId);
+  const order = await readLatestOrder(mission.id);
+  if (!order) throw AppError.notFound('Aucun ordre de mission pour cette mission');
+  if (!order.ops_signed_at) {
+    throw AppError.badRequest('La signature finale du responsable des opérations est requise');
+  }
+  if (order.finance_decision === 'approved') {
+    throw AppError.badRequest('Cet ordre est déjà validé financièrement');
+  }
+  await execute(null, 'UPDATE mission_orders SET finance_submitted_at = NOW() WHERE id = ?', [order.id]);
+  await audit({
+    actorId: actor.id,
+    actorLabel: actor.publicId,
+    action: 'mission.order_submitted_finance',
+    entityType: 'mission',
+    entityId: missionPublicId,
+    context: { orderId: order.id },
+  });
+  await notifyRoles(['finance_validator'], {
+    event: 'mission.order_finance_review',
+    title: 'Ordre de mission à valider financièrement',
+    body: `L’ordre de mission ${missionPublicId} est signé par le prestataire et le responsable des opérations. Validation financière attendue.`,
+    link: '/espace-finance',
+    senderLabel: 'Responsable des opérations',
+  });
+  const updated = await readLatestOrder(mission.id);
+  return toCamel(updated ?? order);
+}
+
+/** Préparation de l'ordre : corrections des informations du dossier. */
+export async function updateMissionDetails(
+  actor: Actor,
+  missionPublicId: string,
+  input: {
+    title?: string;
+    description?: string;
+    location?: string;
+    startDate?: string | null;
+    endDate?: string | null;
+  },
+) {
+  if (!actor.permissions.has('mission.view_all')) {
+    throw AppError.forbidden('Permission mission.view_all requise');
+  }
+  const mission = await getMission(missionPublicId);
+  const order = await readLatestOrder(mission.id);
+  if (order?.finance_decision === 'approved') {
+    throw AppError.badRequest('Un ordre validé financièrement ne peut plus être modifié');
+  }
+
+  // Les dates historiques déjà enregistrées restent valides ; seules les
+  // valeurs modifiées doivent être futures et cohérentes.
+  const current = await queryOne<{ start_date: string | Date | null; end_date: string | Date | null }>(
+    'SELECT start_date, end_date FROM missions WHERE id = ?',
+    [mission.id],
+  );
+  const currentStart = normalizeInputDate(current?.start_date);
+  const currentEnd = normalizeInputDate(current?.end_date);
+  const inputStartRaw =
+    input.startDate === undefined ? undefined : input.startDate ? String(input.startDate).slice(0, 10) : null;
+  const inputEndRaw =
+    input.endDate === undefined ? undefined : input.endDate ? String(input.endDate).slice(0, 10) : null;
+  const startChanged = inputStartRaw !== undefined && inputStartRaw !== currentStart;
+  const endChanged = inputEndRaw !== undefined && inputEndRaw !== currentEnd;
+  if (startChanged || endChanged) {
+    assertDateRange(
+      input.startDate === undefined ? currentStart : input.startDate,
+      input.endDate === undefined ? currentEnd : input.endDate,
+      {
+        label: 'mission',
+        checkStartFuture: startChanged,
+        checkEndFuture: endChanged,
+        checkOrder: true,
+      },
+    );
+  }
+
+  const fields: string[] = [];
+  const values: unknown[] = [];
+  if (input.title !== undefined) { fields.push('title = ?'); values.push(input.title.slice(0, 160)); }
+  if (input.description !== undefined) { fields.push('description = ?'); values.push(input.description.slice(0, 5000)); }
+  if (input.location !== undefined) { fields.push('location = ?'); values.push(input.location.slice(0, 200)); }
+  if (input.startDate !== undefined) { fields.push('start_date = ?'); values.push(input.startDate || null); }
+  if (input.endDate !== undefined) { fields.push('end_date = ?'); values.push(input.endDate || null); }
+  if (fields.length === 0) return { publicId: missionPublicId, updated: false };
+  values.push(mission.id);
+  await execute(null, `UPDATE missions SET ${fields.join(', ')} WHERE id = ?`, values);
+  if (order) {
+    // Le contenu de l'ordre suit les corrections : le PDF régénéré est à jour.
+    const updated = await queryOne<{
+      title: string;
+      description: string;
+      location: string;
+      start_date: string | null;
+      end_date: string | null;
+    }>('SELECT title, description, location, start_date, end_date FROM missions WHERE id = ?', [mission.id]);
+    if (!updated) return { publicId: missionPublicId, updated: true };
+    await execute(
+      null,
+      `UPDATE mission_orders
+       SET content = JSON_SET(content,
+         '$.service.title', ?,
+         '$.service.description', ?,
+         '$.location', ?,
+         '$.dates.start', ?,
+         '$.dates.end', ?)
+       WHERE id = ?`,
+      [updated.title, updated.description, updated.location, updated.start_date, updated.end_date, order.id],
+    );
+  }
+  await audit({
+    actorId: actor.id,
+    actorLabel: actor.publicId,
+    action: 'mission.order_prepared',
+    entityType: 'mission',
+    entityId: missionPublicId,
+    context: input as Record<string, unknown>,
+  });
+  return { publicId: missionPublicId, updated: true };
+}
+
+/**
+ * Réaffectation d'une mission à un autre prestataire (incident).
+ * Aucune nouvelle validation financière n'est demandée : le montant et la
+ * commission figés sont conservés. Le nouvel ordre doit être signé.
+ */
+export async function reassignMissionProvider(
+  actor: Actor,
+  missionPublicId: string,
+  providerPublicId: string,
+  reason?: string,
+) {
+  if (!actor.permissions.has('mission.create_order')) {
+    throw AppError.forbidden('Permission de réaffectation manquante');
+  }
+  const mission = await getMission(missionPublicId);
+  const provider = await queryOne<{ id: number; first_name: string | null; last_name: string | null }>(
+    'SELECT id, first_name, last_name FROM users WHERE public_id = ?',
+    [providerPublicId],
+  );
+  if (!provider) throw AppError.notFound('Prestataire introuvable');
+  if (provider.id === mission.provider_user_id) {
+    throw AppError.badRequest('Ce prestataire est déjà affecté à la mission');
+  }
+  const eligibility = await checkProviderEligibility(provider.id);
+  if (!eligibility.eligible) {
+    throw AppError.forbidden(`Réaffectation refusée : ${eligibility.reasons.join(' ; ')}`, {
+      reasons: eligibility.reasons,
+    });
+  }
+  const note = reason?.trim() || `Réaffectation décidée par les opérations`;
+  const previous = mission.provider_user_id;
+  await withTransaction(async (conn) => {
+    await conn.query('UPDATE missions SET provider_user_id = ? WHERE id = ?', [provider.id, mission.id]);
+    await conn.query(
+      `UPDATE mission_orders
+       SET provider_signer_name = NULL, provider_signed_at = NULL,
+           ops_verified_at = NULL, ops_signer_name = NULL, ops_signed_at = NULL,
+           returned_for_correction_at = NULL, correction_reason = NULL,
+           finance_submitted_at = NULL
+       WHERE mission_id = ?`,
+      [mission.id],
+    );
+    await conn.query(
+      `INSERT INTO mission_status_history (mission_id, from_status, to_status, reason, actor_id)
+       VALUES (?, ?, ?, ?, ?)`,
+      [mission.id, mission.status, mission.status, note.slice(0, 500), actor.id],
+    );
+  });
+  await audit({
+    actorId: actor.id,
+    actorLabel: actor.publicId,
+    action: 'mission.provider_reassigned',
+    entityType: 'mission',
+    entityId: missionPublicId,
+    reason: note,
+    context: { previousProviderId: previous, providerPublicId },
+  });
+  const providerName = `${provider.first_name ?? ''} ${provider.last_name ?? ''}`.trim() || providerPublicId;
+  await notify({
+    userId: provider.id,
+    event: 'mission.reassigned',
+    title: 'Nouvelle mission attribuée',
+    body: `La mission ${missionPublicId} vous est réaffectée. L’ordre de mission doit être consulté et signé.`,
+    link: '/espace-prestataire/missions',
+    senderLabel: 'Responsable des opérations',
+  });
+  if (previous) {
+    await notify({
+      userId: previous,
+      event: 'mission.reassigned',
+      title: 'Mission réaffectée',
+      body: `La mission ${missionPublicId} a été réaffectée à ${providerName}. Motif : ${note}`,
+      link: '/espace-prestataire/missions',
+      senderLabel: 'Responsable des opérations',
+    });
+  }
+  return { publicId: missionPublicId, providerPublicId, providerName };
+}
+
+/** Retour de l'ordre pour correction (motif obligatoire, prestataire informé). */
+export async function returnOrderForCorrection(actor: Actor, missionPublicId: string, reason: string) {
+  if (!actor.permissions.has('mission.send_order')) {
+    throw AppError.forbidden('Seul le responsable des opérations peut retourner un ordre');
+  }
+  const note = reason?.trim();
+  if (!note || note.length < 5) {
+    throw AppError.validation('Le motif du retour est obligatoire (5 caractères minimum)');
+  }
+  const mission = await getMission(missionPublicId);
+  const order = await readLatestOrder(mission.id);
+  if (!order) throw AppError.notFound('Aucun ordre de mission pour cette mission');
+  await execute(
+    null,
+    `UPDATE mission_orders
+     SET returned_for_correction_at = NOW(), correction_reason = ?,
+         ops_verified_at = NULL, ops_signer_name = NULL, ops_signed_at = NULL,
+         finance_submitted_at = NULL, finance_validated_at = NULL,
+         finance_decision = NULL, finance_reason = NULL, finance_validator_name = NULL,
+         finance_signature_image = NULL, finance_signed_at = NULL
+     WHERE id = ?`,
+    [note.slice(0, 500), order.id],
+  );
+  await audit({
+    actorId: actor.id,
+    actorLabel: actor.publicId,
+    action: 'mission.order_returned',
+    entityType: 'mission',
+    entityId: missionPublicId,
+    reason: note,
+  });
+  if (mission.provider_user_id) {
+    await notify({
+      userId: mission.provider_user_id,
+      event: 'mission.order_returned',
+      title: 'Ordre de mission retourné pour correction',
+      body: `L’ordre de mission ${missionPublicId} doit être corrigé : ${note}`,
+      link: '/espace-prestataire/missions',
+      senderLabel: 'Responsable des opérations',
+    });
+  }
+  const updated = await readLatestOrder(mission.id);
+  return toCamel(updated ?? order);
+}
+
+/** Validation (ou rejet motivé) du responsable financier. */
+export async function validateOrderFinance(
+  actor: Actor,
+  missionPublicId: string,
+  decision: 'approve' | 'reject',
+  reason?: string,
+  signatureName?: string,
+  signatureImage?: string,
+) {
+  const canValidate = actor.permissions.has('payment.validate') && actor.permissions.has('mission.view_all');
+  if (!canValidate) {
+    throw AppError.forbidden('Seul le responsable financier peut valider financièrement un ordre');
+  }
+  const mission = await getMission(missionPublicId);
+  const order = await readLatestOrder(mission.id);
+  if (!order) throw AppError.notFound('Aucun ordre de mission pour cette mission');
+  if (!order.ops_signed_at || !order.finance_submitted_at) {
+    throw AppError.badRequest('L’ordre n’a pas encore été transmis au responsable financier');
+  }
+  const note = reason?.trim() ?? '';
+  if (decision === 'reject' && note.length < 5) {
+    throw AppError.validation('Un motif de rejet de 5 caractères minimum est obligatoire');
+  }
+  // Signature AUTHENTIQUE : le responsable financier saisit son prénom et son nom.
+  // Aucune signature n'est préremplie ni attribuée automatiquement à son compte.
+  const signer = signatureName?.trim() ?? '';
+  if (decision === 'approve' && signer.length < 3) {
+    throw AppError.validation('La signature nominative du responsable financier est obligatoire avant validation');
+  }
+  const signatureTrace = signatureImage ? cleanSignatureImage(signatureImage) : null;
+  await execute(
+    null,
+    `UPDATE mission_orders
+     SET finance_decision = ?, finance_reason = ?, finance_validated_at = NOW(),
+         finance_validator_name = ?, finance_signature_image = COALESCE(?, finance_signature_image),
+         finance_signed_at = IF(? IS NULL, finance_signed_at, NOW())
+     WHERE id = ?`,
+    [
+      decision === 'approve' ? 'approved' : 'rejected',
+      note ? note.slice(0, 500) : null,
+      signer ? signer.slice(0, 160) : null,
+      signatureTrace,
+      signer || null,
+      order.id,
+    ],
+  );
+  await audit({
+    actorId: actor.id,
+    actorLabel: actor.publicId,
+    action: decision === 'approve' ? 'mission.order_finance_approved' : 'mission.order_finance_rejected',
+    entityType: 'mission',
+    entityId: missionPublicId,
+    reason: note || undefined,
+    context: signer ? { signer } : undefined,
+  });
+  await notifyRoles(['ops_manager'], {
+    event: 'mission.order_finance_decided',
+    title: decision === 'approve' ? 'Ordre de mission validé financièrement' : 'Ordre de mission rejeté par le financier',
+    body:
+      decision === 'approve'
+        ? `L’ordre de mission ${missionPublicId} est validé financièrement.`
+        : `L’ordre de mission ${missionPublicId} a été rejeté : ${note}`,
+    link: '/espace-operations/ordres',
+    senderLabel: 'Responsable financier',
+  });
+  if (decision === 'approve') {
+    // Transmission automatique de l'ordre complet au client après validation financière.
+    const clientUser = await queryOne<{ account_type: string }>('SELECT account_type FROM users WHERE id = ?', [mission.client_user_id]);
+    const clientBase = clientUser?.account_type === 'client_company' ? '/espace-entreprise' : '/espace-client';
+    await notify({
+      userId: mission.client_user_id,
+      event: 'mission.order_finance_approved.client',
+      title: 'Ordre de mission validé',
+      body: `L’ordre de mission ${missionPublicId} est validé financièrement. Consultez le document et choisissez votre mode de paiement.`,
+      channel: 'in_app',
+      link: `${clientBase}/missions/${missionPublicId}`,
+      senderLabel: 'ALL BUSINESS — Finance',
+    }).catch(() => undefined);
+  }
+  if (decision === 'approve' && mission.provider_user_id) {
+    await notify({
+      userId: mission.provider_user_id,
+      event: 'mission.order_finance_approved',
+      title: 'Conditions financières validées',
+      body: `L’ordre de mission ${missionPublicId} est validé financièrement : vous pouvez démarrer votre mission.`,
+      channel: 'in_app',
+      link: '/missions/' + missionPublicId,
+      senderLabel: 'Responsable financier',
+    });
+  }
+  const updated = await readLatestOrder(mission.id);
+  return toCamel(updated ?? order);
 }
 
 /**
@@ -566,6 +1117,15 @@ export async function startMission(actor: Actor, missionPublicId: string, note?:
     );
   }
 
+  // La validation financière complète est requise avant tout démarrage (circuit de signature).
+  const order = await readLatestOrder(mission.id);
+  if (!order || order.finance_decision !== 'approved') {
+    throw AppError.forbidden(
+      'Démarrage bloqué : la validation financière de l’ordre de mission est requise.',
+      { rule: 'finance_validation' },
+    );
+  }
+
   await withTransaction(async (conn) => {
     await transition(conn, mission, 'in_progress', actor.id, {
       extraSql: 'started_at = NOW()',
@@ -603,6 +1163,18 @@ export async function addEvidence(
     throw AppError.invalidTransition(`Preuves impossibles depuis le statut "${mission.status}"`);
   }
 
+  // La pièce jointe est désignée par son identifiant public : on résout l'identifiant
+  // interne et on vérifie que le fichier appartient bien au prestataire.
+  let storedFileId: number | null = null;
+  if (input.storedFileId) {
+    const file = await queryOne<{ id: number }>(
+      'SELECT id FROM stored_files WHERE public_id = ? AND owner_user_id = ? LIMIT 1',
+      [input.storedFileId, actor.id],
+    );
+    if (!file) throw AppError.notFound('Justificatif introuvable');
+    storedFileId = file.id;
+  }
+
   await execute(
     null,
     `INSERT INTO mission_evidences (mission_id, kind, note, stored_file_id, created_by)
@@ -611,7 +1183,7 @@ export async function addEvidence(
       mission.id,
       input.kind,
       input.note?.slice(0, 2000) ?? null,
-      input.storedFileId ?? null,
+      storedFileId,
       actor.id,
     ],
   );
@@ -855,10 +1427,13 @@ export async function getMissionDetail(actor: Actor, missionPublicId: string) {
             m.auto_close_at, m.client_confirmed_at, m.completed_at, m.closed_at, m.created_at,
             r.reference AS request_reference,
             c.public_id AS client_public_id, c.first_name AS client_first_name, c.last_name AS client_last_name,
+            c.phone AS client_phone, c.email AS client_email, c.business_name AS client_business_name,
+            a.public_id AS agent_public_id, a.first_name AS agent_first_name, a.last_name AS agent_last_name,
             p.public_id AS provider_public_id, p.first_name AS provider_first_name, p.last_name AS provider_last_name
      FROM missions m
      JOIN service_requests r ON r.id = m.request_id
      JOIN users c ON c.id = m.client_user_id
+     LEFT JOIN users a ON a.id = r.assigned_agent_id
      LEFT JOIN users p ON p.id = m.provider_user_id
      WHERE m.public_id = ?`,
     [missionPublicId],
@@ -867,7 +1442,12 @@ export async function getMissionDetail(actor: Actor, missionPublicId: string) {
   const [orders, history, evidences, schedules, payments, receipts] = await Promise.all([
     query(
       `SELECT id, version, content, sent_at, created_at,
-              agent_signer_name, agent_signed_at, provider_signer_name, provider_signed_at
+              agent_signer_name, agent_signed_at, provider_signer_name, provider_signed_at,
+              provider_signature_image, ops_signature_image,
+              ops_verified_at, ops_signer_name, ops_signed_at,
+              returned_for_correction_at, correction_reason,
+              finance_submitted_at, finance_validator_name, finance_validated_at,
+              finance_decision, finance_reason
        FROM mission_orders WHERE mission_id = ? ORDER BY version`,
       [mission.id],
     ),
@@ -878,8 +1458,12 @@ export async function getMissionDetail(actor: Actor, missionPublicId: string) {
       [mission.id],
     ),
     query(
-      `SELECT e.kind, e.note, e.created_at, u.public_id AS actor_public_id
-       FROM mission_evidences e LEFT JOIN users u ON u.id = e.created_by
+      `SELECT e.kind, e.note, e.created_at, e.stored_file_id,
+              f.public_id AS file_public_id, f.original_name, f.mime_type,
+              u.public_id AS actor_public_id
+       FROM mission_evidences e
+       LEFT JOIN users u ON u.id = e.created_by
+       LEFT JOIN stored_files f ON f.id = e.stored_file_id
        WHERE e.mission_id = ? ORDER BY e.id`,
       [mission.id],
     ),
@@ -930,7 +1514,44 @@ export async function getMissionOrderDocument(actor: Actor, missionPublicId: str
      WHERE m.public_id = ?`,
     [missionPublicId],
   );
-  return { ...detail, ...toCamel(contacts ?? {}) };
+  const template = await readActiveTemplate();
+  // Numéros officiels MTN Money / Airtel Money et instructions de paiement,
+  // gérés par le responsable financier : intégrés au document au moment de sa
+  // génération. Le tracé de signature de l'agent provient du workflow du dossier.
+  const mtnMoneyNumber = (await getSetting('mtn_money_number')) ?? '';
+  const airtelMoneyNumber = (await getSetting('airtel_money_number')) ?? '';
+  const paymentInstructions = (await getSetting('payment_instructions')) ?? '';
+  const companyLogoPublicId = (await getSetting('company.logo')) ?? '';
+  let companyLogoPath: string | null = null;
+  if (companyLogoPublicId) {
+    const info = await queryOne<{ storage_path: string }>(
+      'SELECT storage_path FROM stored_files WHERE public_id = ?',
+      [companyLogoPublicId],
+    );
+    if (info?.storage_path) {
+      companyLogoPath = path.resolve(process.cwd(), process.env.STORAGE_DIR ?? './storage', info.storage_path);
+    }
+  }
+  const agentSignature = await queryOne<{ signature_image: string | null }>(
+    `SELECT w.signature_image
+     FROM request_workflow_steps w
+     JOIN service_requests r ON r.id = w.request_id
+     JOIN missions m ON m.request_id = r.id
+     WHERE m.public_id = ? AND w.stage = 'agent_review'
+       AND w.signature_image IS NOT NULL
+     ORDER BY w.id DESC LIMIT 1`,
+    [missionPublicId],
+  );
+  return {
+    ...detail,
+    ...toCamel(contacts ?? {}),
+    mtnMoneyNumber,
+    airtelMoneyNumber,
+    paymentInstructions,
+    agentSignatureImage: agentSignature?.signature_image ?? null,
+    companyLogoPath,
+    template: template.content,
+  };
 }
 
 /**
@@ -943,7 +1564,10 @@ export async function listMissionOrders(actor: Actor) {
   const params = canViewAll ? [] : [actor.id, actor.id];
   const items = await query(
     `SELECT mo.id AS order_id, mo.version, mo.sent_at, mo.agent_signer_name, mo.agent_signed_at,
-            mo.provider_signer_name, mo.provider_signed_at,
+            mo.provider_signer_name, mo.provider_signed_at, mo.ops_verified_at,
+            mo.ops_signer_name, mo.ops_signed_at, mo.returned_for_correction_at,
+            mo.correction_reason, mo.finance_submitted_at, mo.finance_validator_name,
+            mo.finance_validated_at, mo.finance_decision, mo.finance_reason,
             m.public_id, m.title, m.status, m.amount, m.deposit_amount, m.currency, m.created_at,
             (m.commission_rate_bp / 100) AS commission_rate_pct,
             c.first_name AS client_first_name, c.last_name AS client_last_name,
@@ -982,21 +1606,74 @@ export async function listMissions(
     `SELECT COUNT(*) AS n FROM missions m ${whereSql}`,
     params,
   );
+  // La liste doit porter l'état de la DERNIÈRE version de l'ordre : les écrans
+  // « Validation des ordres » et « Opérations à valider » en dépendent pour
+  // classer les missions (prestataire signé, signature finale, finance…).
   const items = await query(
     `SELECT m.public_id, m.title, m.status, m.amount, m.deposit_amount, m.currency,
             m.start_date, m.end_date, m.created_at, (m.commission_rate_bp / 100) AS commission_rate_pct,
             c.first_name AS client_first_name, c.last_name AS client_last_name,
-            p.first_name AS provider_first_name, p.last_name AS provider_last_name
+            p.public_id AS provider_public_id,
+            p.first_name AS provider_first_name, p.last_name AS provider_last_name,
+            mo.version AS order_version,
+            mo.sent_at AS order_sent_at,
+            mo.agent_signed_at AS order_agent_signed_at,
+            mo.provider_signer_name AS order_provider_signer_name,
+            mo.provider_signed_at AS order_provider_signed_at,
+            mo.ops_verified_at AS order_ops_verified_at,
+            mo.ops_signer_name AS order_ops_signer_name,
+            mo.ops_signed_at AS order_ops_signed_at,
+            mo.finance_submitted_at AS order_finance_submitted_at,
+            mo.finance_decision AS order_finance_decision
      FROM missions m
      JOIN users c ON c.id = m.client_user_id
      LEFT JOIN users p ON p.id = m.provider_user_id
+     LEFT JOIN mission_orders mo ON mo.id = (
+       SELECT mo2.id FROM mission_orders mo2
+       WHERE mo2.mission_id = m.id
+       ORDER BY mo2.version DESC LIMIT 1
+     )
      ${whereSql}
      ORDER BY m.id DESC LIMIT ? OFFSET ?`,
     [...params, filters.pageSize, (filters.page - 1) * filters.pageSize],
   );
 
+  const withOrders = items.map((row) => {
+    const {
+      order_version,
+      order_sent_at,
+      order_agent_signed_at,
+      order_provider_signer_name,
+      order_provider_signed_at,
+      order_ops_verified_at,
+      order_ops_signer_name,
+      order_ops_signed_at,
+      order_finance_submitted_at,
+      order_finance_decision,
+      ...mission
+    } = row as Record<string, unknown>;
+    return {
+      ...mission,
+      orders: order_version
+        ? [{
+            version: order_version,
+            status: 'sent',
+            sent_at: order_sent_at,
+            agent_signed_at: order_agent_signed_at,
+            provider_signer_name: order_provider_signer_name,
+            provider_signed_at: order_provider_signed_at,
+            ops_verified_at: order_ops_verified_at,
+            ops_signer_name: order_ops_signer_name,
+            ops_signed_at: order_ops_signed_at,
+            finance_submitted_at: order_finance_submitted_at,
+            finance_decision: order_finance_decision,
+          }]
+        : [],
+    };
+  });
+
   return {
-    items: toCamel(items),
+    items: toCamel(withOrders),
     total: Number(totalRow?.n ?? 0),
     page: filters.page,
     pageSize: filters.pageSize,

@@ -74,8 +74,27 @@ function targetSector(target: CatalogTarget): string {
   return target.kind === 'showcase' ? target.item.sector : OTHER_SECTOR;
 }
 
+// Correspondance avec les six catégories de produits commercialisés : les
+// libellés historiques de la vitrine sont ramenés sur la catégorie officielle.
+const CATEGORY_ALIASES: Record<string, string> = {
+  "Mode & accessoires": 'Mode et accessoires',
+  'Mode & Couture': 'Mode et accessoires',
+  'Beauté & soins': 'Beauté et soins',
+  'Beauté & Coiffure': 'Beauté et soins',
+  'Maison & table': 'Maison et électroménager',
+  'Alimentation & Restauration': 'Alimentation et boissons',
+  'Informatique et digitalisation': 'Électronique et informatique',
+};
+
+export function canonicalCategory(raw: string | null | undefined): string {
+  const value = (raw ?? '').trim();
+  if (!value) return 'Autres produits';
+  return CATEGORY_ALIASES[value] ?? value;
+}
+
 function targetCategory(target: CatalogTarget): string {
-  return target.kind === 'showcase' ? target.item.category : target.item.categoryName || 'Divers';
+  if (target.kind === 'showcase') return canonicalCategory(target.item.category);
+  return canonicalCategory(target.item.parentCategoryName || target.item.categoryName);
 }
 
 function targetDescription(target: CatalogTarget): string {
@@ -128,6 +147,7 @@ const EMPTY_FILTERS = { q: '', sector: '', category: '' };
 export function ClientProductsPage() {
   const { user } = useAuth();
   const [rows, setRows] = useState<ProductItem[]>([]);
+  const [productCategories, setProductCategories] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [draft, setDraft] = useState(EMPTY_FILTERS);
@@ -142,6 +162,11 @@ export function ClientProductsPage() {
   const [orderBusy, setOrderBusy] = useState(false);
   const [orderError, setOrderError] = useState('');
   const [orderInfo, setOrderInfo] = useState('');
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState('');
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewMsg, setReviewMsg] = useState('');
+  const [reviewError, setReviewError] = useState('');
   const [visualPreview, setVisualPreview] = useState('');
   const [visualBusy, setVisualBusy] = useState(false);
   const [visualMatches, setVisualMatches] = useState<VisualMatch[]>([]);
@@ -168,6 +193,13 @@ export function ClientProductsPage() {
 
   useEffect(() => { void load(); }, [load]);
 
+  useEffect(() => {
+    void productsApi
+      .categories()
+      .then((tree) => setProductCategories(tree.filter((node) => node.status !== 'inactive').map((node) => node.name)))
+      .catch(() => setProductCategories([]));
+  }, []);
+
   const liveTargets = useMemo<CatalogTarget[]>(() => rows.map((item) => ({ kind: 'live', item })), [rows]);
   const showcaseTargets = useMemo<CatalogTarget[]>(
     () => SHOWCASE_PRODUCTS.map((item) => ({ kind: 'showcase', item })),
@@ -188,11 +220,14 @@ export function ClientProductsPage() {
   const visibleShowcase = useMemo(() => showcaseTargets.filter(matches), [showcaseTargets, matches]);
   const visibleLive = useMemo(() => liveTargets.filter(matches), [liveTargets, matches]);
 
+  // Les filtres proposent les six catégories de produits officielles, chargées
+  // depuis l'API (la vitrine statique est ramenée sur ces mêmes libellés).
   const categoryOptions = useMemo(() => {
-    const set = new Set(SHOWCASE_PRODUCTS.map((p) => p.category));
-    for (const row of liveTargets) set.add(targetCategory(row));
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [liveTargets]);
+    if (productCategories.length > 0) return productCategories;
+    return Array.from(new Set(SHOWCASE_PRODUCTS.map((p) => canonicalCategory(p.category)))).sort((a, b) =>
+      a.localeCompare(b),
+    );
+  }, [productCategories]);
 
   const sectorOptions = useMemo(() => {
     const set = new Set(SHOWCASE_SECTORS);
@@ -280,42 +315,50 @@ export function ClientProductsPage() {
     setOrderBusy(true);
     setOrderError('');
     try {
-      const created = await requestsApi.create({
-        title: `Commande produit — ${targetName(orderTarget)}`.slice(0, 160),
-        description: `Demande de commande adressée au vendeur ${seller}.\n${details}`,
-        location: 'À confirmer avec le vendeur',
-        contactPhone: phone,
-        constraintsText: details.slice(0, 1000),
-        ...(orderTarget.kind === 'live' && orderTarget.item.categoryId
-          ? { categoryId: orderTarget.item.categoryId }
-          : {}),
-      });
-
-      let notified = true;
-      try {
-        await supportApi.createConversation({
-          subject: `Commande produit — ${targetName(orderTarget)}`.slice(0, 160),
-          requestPublicId: created.publicId,
-          initialMessage: details,
-          ...(orderTarget.kind === 'live' ? { participantPublicIds: [orderTarget.item.seller?.publicId].filter(Boolean) } : {}),
-          includeSupportAgent: true,
-          notifyParticipants: true,
+      if (orderTarget.kind === 'live') {
+        const created = await productsApi.createOrder(orderTarget.item.publicId, {
+          quantity,
+          phone,
+          preference: preference || undefined,
         });
-      } catch {
-        notified = false;
+        setOrderTarget(null);
+        setOrderInfo(
+          `Commande ${created.publicId} transmise au vendeur ${seller}. Montant total : ${formatFcfa(created.totalAmountFcfa)}.`,
+        );
+        void load();
+      } else {
+        const created = await requestsApi.create({
+          title: `Commande produit — ${targetName(orderTarget)}`.slice(0, 160),
+          description: `Demande de commande adressée au vendeur ${seller}.\n${details}`,
+          location: 'À confirmer avec le vendeur',
+          contactPhone: phone,
+          constraintsText: details.slice(0, 1000),
+        });
+        setOrderTarget(null);
+        setOrderInfo(`Commande ${created.reference || created.publicId} enregistrée.`);
+        void load();
       }
-
-      setOrderTarget(null);
-      setOrderInfo(
-        notified
-          ? `Commande ${created.reference || created.publicId} transmise : le vendeur ${seller} et l'agent en charge du dossier ont été notifiés par message.`
-          : `Commande ${created.reference || created.publicId} enregistrée. Le vendeur sera notifié par l'agent en charge du dossier.`,
-      );
-      void load();
     } catch (err) {
       setOrderError(errorMessage(err, "La commande n'a pas pu être transmise."));
     } finally {
       setOrderBusy(false);
+    }
+  };
+
+  const submitReview = async (target: CatalogTarget) => {
+    if (target.kind !== 'live') return;
+    setReviewBusy(true);
+    setReviewError('');
+    setReviewMsg('');
+    try {
+      await productsApi.createReview(target.item.publicId, { rating: reviewRating, comment: reviewComment.trim() || undefined });
+      setReviewMsg('Merci ! Votre avis a été publié.');
+      setReviewComment('');
+      void load();
+    } catch (err) {
+      setReviewError(errorMessage(err, "L'avis n'a pas pu être publié."));
+    } finally {
+      setReviewBusy(false);
     }
   };
 
@@ -370,6 +413,11 @@ export function ClientProductsPage() {
               <span>· <MapPin size={11} style={{ verticalAlign: '-1px' }} /> {[target.item.seller?.city, target.item.seller?.zone].filter(Boolean).join(' · ') || 'Localisation à confirmer'}</span>
             ) : null}
           </div>
+          {target.kind === 'live' && (target.item.reviewCount ?? 0) > 0 ? (
+            <div className="cp-hint" style={{ marginTop: 4 }}>
+              {'★'.repeat(Math.round(target.item.averageRating ?? 0))}{'☆'.repeat(5 - Math.round(target.item.averageRating ?? 0))} {target.item.averageRating?.toFixed(1)} ({target.item.reviewCount})
+            </div>
+          ) : null}
           <div className="cp-product-card__actions">
             <button type="button" className="cp-btn cp-btn--secondary cp-btn--sm" onClick={() => void openDetails(target)}>Détails</button>
             <button type="button" className="cp-btn cp-btn--primary cp-btn--sm" onClick={() => openOrder(target)}>Contacter</button>
@@ -609,6 +657,50 @@ export function ClientProductsPage() {
             </div>
           </div>
         ) : null}
+        {detail?.kind === 'live' && user ? (
+            <div className="cp-card" style={{ padding: 15, marginTop: 14 }}>
+              <h3 style={{ margin: '0 0 8px' }}>Laisser un avis</h3>
+              {detail.item.reviewCount ? (
+                <p className="cp-hint" style={{ margin: '0 0 8px' }}>
+                  Note moyenne : {detail.item.averageRating?.toFixed(1)} / 5 ({detail.item.reviewCount} avis)
+                </p>
+              ) : null}
+              {reviewMsg ? <CAlert kind="success">{reviewMsg}</CAlert> : null}
+              {reviewError ? <CAlert kind="error">{reviewError}</CAlert> : null}
+              <div style={{ display: 'flex', gap: 6, margin: '8px 0' }}>
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    className="cp-btn cp-btn--ghost cp-btn--sm"
+                    onClick={() => setReviewRating(n)}
+                    style={{ color: n <= reviewRating ? '#f5a623' : 'inherit' }}
+                  >
+                    ★
+                  </button>
+                ))}
+              </div>
+              <textarea
+                className="cp-textarea"
+                rows={3}
+                value={reviewComment}
+                onChange={(e) => setReviewComment(e.target.value)}
+                placeholder="Votre commentaire (optionnel)"
+              />
+              <button
+                type="button"
+                className="cp-btn cp-btn--primary cp-btn--sm"
+                style={{ marginTop: 8 }}
+                disabled={reviewBusy}
+                onClick={() => void submitReview(detail)}
+              >
+                {reviewBusy ? 'Envoi…' : 'Publier l\'avis'}
+              </button>
+              <p className="cp-hint" style={{ marginTop: 8 }}>
+                Un avis ne peut être publié qu'après un achat réel et une commande terminée.
+              </p>
+            </div>
+          ) : null}
       </CModal>
 
       {/* Formulaire de commande auprès du vendeur */}

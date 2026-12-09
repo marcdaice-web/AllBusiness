@@ -3,7 +3,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, CheckCircle2, Download, FileText, ReceiptText, Wallet } from 'lucide-react';
-import { missionsApi, paymentsApi, receiptsApi, type PaymentItem, type ReceiptItem } from '../../api/endpoints';
+import {
+  kycApi,
+  missionsApi,
+  paymentsApi,
+  receiptsApi,
+  type ClientPaymentRequest,
+  type PaymentInstructions,
+  type PaymentItem,
+  type ReceiptItem,
+} from '../../api/endpoints';
 import type { MissionDetail } from '../../api/endpoints';
 import {
   CAlert,
@@ -37,19 +46,36 @@ export function ClientMissionDetailPage() {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [paymentRequests, setPaymentRequests] = useState<ClientPaymentRequest[]>([]);
+  const [instructions, setInstructions] = useState<PaymentInstructions>({
+    mtnMoneyNumber: '',
+    airtelMoneyNumber: '',
+    instructions: '',
+  });
+  const [choiceBusy, setChoiceBusy] = useState('');
+  const [proofTarget, setProofTarget] = useState<ClientPaymentRequest | null>(null);
+  const [proofFile, setProofFile] = useState<File | null>(null);
+  const [proofReference, setProofReference] = useState('');
+  const [proofNote, setProofNote] = useState('');
+  const [proofBusy, setProofBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       setMission(await missionsApi.get(publicId));
-      const [payRes, recRes] = await Promise.all([
+      const [payRes, recRes, reqRes, info] = await Promise.all([
         paymentsApi.list({ missionPublicId: publicId, page: 1, pageSize: 100 }).catch(() => null),
         receiptsApi.list({ page: 1, pageSize: 100 }).catch(() => null),
+        paymentsApi.requests({ missionPublicId: publicId }).catch(() => null),
+        paymentsApi.instructions().catch(() => null),
       ]);
       const payList = payRes ? (Array.isArray(payRes) ? payRes : payRes.items ?? []) : [];
       setPayments(payList);
       const recList = recRes ? (Array.isArray(recRes) ? recRes : recRes.items ?? []) : [];
       setReceipts(recList.filter((r) => r.missionPublicId === publicId));
+      const reqList = reqRes ? (Array.isArray(reqRes) ? reqRes : reqRes.items ?? []) : [];
+      setPaymentRequests(reqList);
+      if (info) setInstructions(info);
       setError('');
     } catch (err) {
       setError(errorMessage(err, 'Cette mission est introuvable.'));
@@ -59,6 +85,12 @@ export function ClientMissionDetailPage() {
   }, [publicId]);
 
   useEffect(() => { void load(); }, [load]);
+
+  // Le suivi du paiement se met à jour sans actualisation manuelle du client.
+  useEffect(() => {
+    const timer = window.setInterval(() => { void load(); }, 20000);
+    return () => window.clearInterval(timer);
+  }, [load]);
 
   const paid = useMemo(
     () => payments.filter((p) => CONFIRMED.includes(p.status)).reduce((sum, p) => sum + Number(p.amount || 0), 0),
@@ -96,6 +128,54 @@ export function ClientMissionDetailPage() {
       setError(errorMessage(err, 'Cette action est refusée à ce stade de la mission.'));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const choosePayment = async (choice: 'half' | 'full' | 'balance') => {
+    setChoiceBusy(choice);
+    setError('');
+    setInfo('');
+    try {
+      const created = await paymentsApi.createRequest({ missionPublicId: publicId, choice });
+      setInfo(`Choix enregistré : ${formatFcfa(created.amount)}. Transmettez votre preuve Airtel Money ci-dessous.`);
+      await load();
+    } catch (err) {
+      setError(errorMessage(err, 'Le choix de paiement n’a pas pu être enregistré.'));
+    } finally {
+      setChoiceBusy('');
+    }
+  };
+
+  const submitProof = async () => {
+    if (!proofTarget) return;
+    if (!proofFile && proofReference.trim().length < 3) {
+      setError('Joignez une capture ou indiquez la référence de la transaction Airtel Money.');
+      return;
+    }
+    setProofBusy(true);
+    setError('');
+    setInfo('');
+    try {
+      let filePublicId: string | undefined;
+      if (proofFile) {
+        const uploaded = await kycApi.uploadDocument(proofFile, 'payment_proof');
+        filePublicId = uploaded.filePublicId;
+      }
+      await paymentsApi.submitProof(proofTarget.publicId, {
+        proofFileId: filePublicId,
+        transactionReference: proofReference.trim() || undefined,
+        note: proofNote.trim() || undefined,
+      });
+      setInfo('Preuve de paiement transmise au responsable financier pour vérification.');
+      setProofTarget(null);
+      setProofFile(null);
+      setProofReference('');
+      setProofNote('');
+      await load();
+    } catch (err) {
+      setError(errorMessage(err, 'La preuve de paiement n’a pas pu être transmise.'));
+    } finally {
+      setProofBusy(false);
     }
   };
 
@@ -230,6 +310,57 @@ export function ClientMissionDetailPage() {
             </CPanel>
           )}
 
+          <CPanel title="Paiement de l'ordre de mission" subtitle="Choisissez 50 %, 100 % ou le solde restant, puis transmettez votre preuve MTN Money ou Airtel Money.">
+            <div className="cp-kv"><span>Numéro officiel MTN Money</span><strong>{instructions.mtnMoneyNumber || 'Communiqué par le responsable financier'}</strong></div>
+            <div className="cp-kv"><span>Numéro officiel Airtel Money</span><strong>{instructions.airtelMoneyNumber || 'Communiqué par le responsable financier'}</strong></div>
+            <p className="cp-hint" style={{ whiteSpace: 'pre-wrap', margin: '8px 0 12px' }}>{instructions.instructions}</p>
+            {order?.financeDecision === 'approved' ? (
+              <div className="row-actions" style={{ flexWrap: 'wrap', gap: 8 }}>
+                <button type="button" className="cp-btn cp-btn--secondary cp-btn--sm" disabled={choiceBusy !== ''} onClick={() => void choosePayment('half')}>
+                  Payer 50 %
+                </button>
+                <button type="button" className="cp-btn cp-btn--secondary cp-btn--sm" disabled={choiceBusy !== ''} onClick={() => void choosePayment('full')}>
+                  Payer 100 %
+                </button>
+                <button type="button" className="cp-btn cp-btn--ghost cp-btn--sm" disabled={choiceBusy !== '' || balance <= 0} onClick={() => void choosePayment('balance')}>
+                  Payer le solde
+                </button>
+              </div>
+            ) : null}
+            <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {paymentRequests.length === 0 ? (
+                <p className="cp-hint">Aucun choix de paiement enregistré pour cette mission.</p>
+              ) : (
+                paymentRequests.map((request) => (
+                  <div key={request.publicId} style={{ padding: '10px 11px', border: '1px solid var(--cp-line)', borderRadius: 10 }}>
+                    <div className="cp-between">
+                      <strong style={{ fontSize: 12.8 }}>{formatFcfa(request.amount)} · {request.choice === 'half' ? '50 %' : request.choice === 'full' ? '100 %' : 'Solde restant'}</strong>
+                      <StatusBadge
+                        status={request.status}
+                        label={request.status === 'confirmed' ? 'Paiement confirmé' : request.status === 'proof_submitted' ? 'Preuve en vérification' : request.status === 'rejected' ? 'Preuve rejetée' : 'Preuve attendue'}
+                      />
+                    </div>
+                    {request.rejectionReason ? <p className="cp-hint" style={{ marginTop: 4 }}>{request.rejectionReason}</p> : null}
+                    {request.receiptReference ? <p className="cp-hint" style={{ marginTop: 4 }}>Reçu : {request.receiptReference}</p> : null}
+                    {['requested', 'rejected'].includes(request.status) ? (
+                      <button
+                        type="button"
+                        className="cp-btn cp-btn--primary cp-btn--sm"
+                        style={{ marginTop: 8 }}
+                        onClick={() => { setProofTarget(request); setProofFile(null); setProofReference(''); setProofNote(''); }}
+                      >
+                        Transmettre la preuve
+                      </button>
+                    ) : null}
+                  </div>
+                ))
+              )}
+            </div>
+            <CAlert kind="info">
+              Le prestataire ne peut pas démarrer la mission avant la validation financière et la vérification de votre paiement par le responsable financier.
+            </CAlert>
+          </CPanel>
+
           <CPanel title="Ordre de mission" subtitle="Document contractuel signé.">
             <div className="cp-row" style={{ marginBottom: 10 }}>
               <span className="cp-quick__icon" style={{ width: 42, height: 42 }}><FileText size={18} /></span>
@@ -246,6 +377,37 @@ export function ClientMissionDetailPage() {
           </CPanel>
         </div>
       </div>
+
+      <CModal
+        open={proofTarget !== null}
+        title="Preuve de paiement MTN Money / Airtel Money"
+        subtitle={proofTarget ? `${formatFcfa(proofTarget.amount)} · mission ${proofTarget.missionPublicId ?? publicId}` : undefined}
+        onClose={() => setProofTarget(null)}
+        footer={<>
+          <button type="button" className="cp-btn cp-btn--secondary" onClick={() => setProofTarget(null)}>Annuler</button>
+          <button type="button" className="cp-btn cp-btn--primary" disabled={proofBusy} onClick={() => void submitProof()}>
+            {proofBusy ? 'Envoi…' : 'Transmettre la preuve'}
+          </button>
+        </>}
+      >
+        <label className="cp-field">
+          <span>Capture de la transaction (image ou PDF)</span>
+          <input
+            type="file"
+            className="cp-input"
+            accept="image/*,application/pdf"
+            onChange={(event) => setProofFile(event.target.files?.[0] ?? null)}
+          />
+        </label>
+        <label className="cp-field">
+          <span>Référence de la transaction MTN Money / Airtel Money (obligatoire si aucune capture)</span>
+          <input className="cp-input" value={proofReference} onChange={(event) => setProofReference(event.target.value)} placeholder="Ex. AIR-123456789 ou MOMO-123456789" />
+        </label>
+        <label className="cp-field">
+          <span>Précision (facultatif)</span>
+          <textarea className="cp-textarea" rows={2} value={proofNote} onChange={(event) => setProofNote(event.target.value)} placeholder="Numéro utilisé, date et heure du transfert…" />
+        </label>
+      </CModal>
 
       <CModal
         open={confirmOpen}

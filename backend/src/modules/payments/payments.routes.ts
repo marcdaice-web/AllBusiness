@@ -1,10 +1,14 @@
 import { Router } from 'express';
+import path from 'node:path';
+import fs from 'node:fs';
 import { z } from 'zod';
 import { authenticate } from '../../common/middlewares/authenticate.middleware.js';
 import { requirePermission } from '../../common/middlewares/authorize.middleware.js';
 import { validate } from '../../common/middlewares/validate.middleware.js';
 import { ok } from '../../common/http.js';
+import { AppError } from '../../common/errors/app-error.js';
 import * as service from './payments.service.js';
+import * as paymentRequests from './payment-requests.service.js';
 
 const actor = (req: { auth?: { id: number; publicId: string; permissions: Set<string> } }): service.Actor => {
   const a = req.auth;
@@ -46,6 +50,108 @@ paymentsRouter.get('/', validate(listQuery, 'query'), async (req, res) => {
   const filters = (req as unknown as { validatedQuery: z.infer<typeof listQuery> }).validatedQuery;
   ok(res, await service.listPayments(actor(req), filters));
 });
+
+/** GET /api/v1/payments/instructions — numéros officiels MTN/Airtel et consignes client. */
+paymentsRouter.get('/instructions', async (_req, res) => {
+  ok(res, await paymentRequests.getPaymentInstructions());
+});
+
+/** PUT /api/v1/payments/instructions — gestion du numéro officiel par le responsable financier. */
+paymentsRouter.put(
+  '/instructions',
+  requirePermission('payment.view_all'),
+  validate(
+    z.object({
+      mtnMoneyNumber: z.string().trim().min(8).max(20),
+      airtelMoneyNumber: z.string().trim().min(8).max(20),
+      instructions: z.string().trim().max(1000).optional(),
+    }),
+  ),
+  async (req, res) => {
+    ok(res, await paymentRequests.updatePaymentInstructions(actor(req), req.body));
+  },
+);
+
+/** GET /api/v1/payments/requests — choix de paiement et preuves du client. */
+paymentsRouter.get('/requests', async (req, res) => {
+  const scope = req.query.scope === 'all' ? 'all' as const : 'own' as const;
+  ok(
+    res,
+    await paymentRequests.listPaymentRequests(actor(req), {
+      scope,
+      status: typeof req.query.status === 'string' ? req.query.status : undefined,
+      missionPublicId:
+        typeof req.query.missionPublicId === 'string' ? req.query.missionPublicId : undefined,
+    }),
+  );
+});
+
+/** POST /api/v1/payments/requests — le client choisit 50 %, 100 % ou le solde. */
+paymentsRouter.post(
+  '/requests',
+  validate(
+    z.object({
+      missionPublicId: z.string().min(3).max(40),
+      choice: z.enum(['half', 'full', 'balance']),
+      note: z.string().trim().max(500).optional(),
+    }),
+  ),
+  async (req, res) => {
+    ok(res, await paymentRequests.createPaymentRequest(actor(req), req.body), undefined, 201);
+  },
+);
+
+/** POST /api/v1/payments/requests/:publicId/proof — preuve Airtel Money du client. */
+paymentsRouter.post(
+  '/requests/:publicId/proof',
+  validate(
+    z.object({
+      proofFileId: z.string().max(40).optional(),
+      transactionReference: z.string().trim().max(120).optional(),
+      note: z.string().trim().max(500).optional(),
+    }),
+  ),
+  async (req, res) => {
+    ok(res, await paymentRequests.submitPaymentProof(actor(req), req.params.publicId, req.body));
+  },
+);
+
+/** GET /api/v1/payments/requests/:publicId/proof — preuve de paiement contrôlée. */
+paymentsRouter.get('/requests/:publicId/proof', async (req, res) => {
+  const info = await paymentRequests.getPaymentProof(actor(req), req.params.publicId);
+  const fullPath = path.resolve(
+    process.cwd(),
+    process.env.STORAGE_DIR ?? './storage',
+    info.storagePath,
+  );
+  if (!fs.existsSync(fullPath)) throw AppError.notFound('Preuve de paiement introuvable');
+  res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(info.originalName)}"`);
+  res.setHeader('Cache-Control', 'no-store');
+  res.sendFile(fullPath);
+});
+
+/** POST /api/v1/payments/requests/:publicId/review — vérification manuelle et confirmation. */
+paymentsRouter.post(
+  '/requests/:publicId/review',
+  requirePermission('payment.confirm'),
+  validate(
+    z.object({
+      action: z.enum(['confirm', 'reject']),
+      reason: z.string().trim().max(500).optional(),
+    }),
+  ),
+  async (req, res) => {
+    ok(
+      res,
+      await paymentRequests.reviewPaymentRequest(
+        actor(req),
+        req.params.publicId,
+        req.body.action,
+        req.body.reason,
+      ),
+    );
+  },
+);
 
 /** GET /api/v1/payments/:publicId — détail (validations, commissions, reçus). */
 paymentsRouter.get('/:publicId', async (req, res) => {

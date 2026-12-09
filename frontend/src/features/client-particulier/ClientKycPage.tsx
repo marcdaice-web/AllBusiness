@@ -1,12 +1,13 @@
-// Mon identification (KYC) — informations, pièces justificatives, récapitulatif et suivi.
-import { useCallback, useEffect, useState } from 'react';
+// Mon identification (KYC) — informations, pièces justificatives dynamiques,
+// récapitulatif, suivi et reprise après rejet.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Download, FileUp, ShieldCheck, UserRound } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Eye, FileUp, Plus, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { kycApi, usersApi, type MyKycCase } from '../../api/endpoints';
 import {
   CAlert,
-  CEmpty,
+  CModal,
   CPageHead,
   CPanel,
   CSpinner,
@@ -16,31 +17,97 @@ import {
   labelFor,
 } from './client-ui';
 
-const DOC_TYPES = [
-  { value: 'identity_front', label: "Pièce d'identité — recto" },
-  { value: 'identity_back', label: "Pièce d'identité — verso" },
-  { value: 'selfie', label: 'Photo du titulaire (selfie)' },
-  { value: 'proof_address', label: 'Justificatif de domicile' },
+type DocSlot = { key: string; label: string; hint: string; required: boolean };
+type DocTypeDef = { value: string; label: string; slots: DocSlot[] };
+
+const DOCUMENT_TYPES: DocTypeDef[] = [
+  {
+    value: "Carte nationale d'identité",
+    label: "Carte nationale d'identité",
+    slots: [
+      { key: 'identity_front', label: "Pièce d'identité — recto", hint: 'Face avant de la carte, lisible et non rognée.', required: true },
+      { key: 'identity_back', label: "Pièce d'identité — verso", hint: 'Face arrière de la carte, lisible et non rognée.', required: true },
+    ],
+  },
+  {
+    value: 'NIU',
+    label: 'NIU',
+    slots: [
+      { key: 'niu_front', label: 'NIU — recto', hint: 'Face avant du document NIU.', required: true },
+      { key: 'niu_back', label: 'NIU — verso', hint: 'Face arrière du document NIU.', required: true },
+    ],
+  },
+  {
+    value: 'Passeport',
+    label: 'Passeport',
+    slots: [
+      { key: 'passport_page', label: "Page principale du passeport", hint: 'Page avec photo, nom, numéro et dates.', required: true },
+      { key: 'passport_visa', label: 'Page des visas / cachets', hint: 'Facultatif : pages utiles à la vérification.', required: false },
+    ],
+  },
 ];
 
-const ID_TYPES = ["Carte nationale d'identité", 'Passeport', 'Permis de conduire', "Carte de séjour"];
+const ALL_SLOTS = DOCUMENT_TYPES.flatMap((t) => t.slots);
 
 interface IdentityForm {
   documentType: string;
   documentNumber: string;
   issuedAt: string;
   expiresAt: string;
-  country: string;
-  city: string;
-  address: string;
 }
 
 const EMPTY_ID: IdentityForm = {
-  documentType: ID_TYPES[0], documentNumber: '', issuedAt: '', expiresAt: '',
-  country: 'Congo', city: '', address: '',
+  documentType: DOCUMENT_TYPES[0].value,
+  documentNumber: '',
+  issuedAt: '',
+  expiresAt: '',
 };
 
-export function ClientKycPage() {
+function findType(value: string | undefined): DocTypeDef {
+  if (!value) return DOCUMENT_TYPES[0];
+  const lower = value.toLowerCase();
+  if (lower.includes('passeport')) return DOCUMENT_TYPES[2];
+  if (lower.includes('niu')) return DOCUMENT_TYPES[1];
+  return DOCUMENT_TYPES[0];
+}
+
+/** Chiffres uniquement, 14 maximum, espaces de presentation autorises. */
+function formatDocumentNumber(raw: string): string {
+  const digits = raw.replace(/\D/g, '').slice(0, 14);
+  return digits.replace(/(\d{2})(?=\d)/g, '$1 ').trim();
+}
+
+/** Memes regles que le serveur : 10 ans (CNI / NIU), 5 ans (passeport). */
+function identityIssue(identity: IdentityForm): string | null {
+  const digits = identity.documentNumber.replace(/\s+/g, '');
+  if (digits.length === 0) return null;
+  if (!/^\d+$/.test(digits)) return 'Le numero de la piece doit contenir uniquement des chiffres.';
+  if (digits.length > 14) return 'Le numero de la piece est limite a 14 chiffres.';
+  const type = findType(identity.documentType);
+  const years = type.value === 'Passeport' ? 5 : 10;
+  if (identity.issuedAt && identity.expiresAt) {
+    const issued = new Date(identity.issuedAt);
+    const expires = new Date(identity.expiresAt);
+    if (Number.isNaN(issued.getTime()) || Number.isNaN(expires.getTime())) {
+      return 'Dates invalides : verifiez la date d emission et la date d expiration.';
+    }
+    const expected = new Date(issued);
+    expected.setFullYear(expected.getFullYear() + years);
+    const tolerance = 3 * 24 * 60 * 60 * 1000;
+    if (Math.abs(expires.getTime() - expected.getTime()) > tolerance) {
+      return 'Pour ' + type.label + ', l ecart entre la date d emission et la date d expiration doit etre de ' + years + ' ans.';
+    }
+  }
+  return null;
+}
+
+export function ClientKycPage({
+  dashboardPath = '/espace-client/tableau-de-bord',
+  messagesPath = '/espace-client/messages',
+}: {
+  dashboardPath?: string;
+  messagesPath?: string;
+} = {}) {
   const { user, refresh } = useAuth();
   const navigate = useNavigate();
   const [caseData, setCaseData] = useState<MyKycCase | null>(null);
@@ -50,9 +117,13 @@ export function ClientKycPage() {
   const [identity, setIdentity] = useState<IdentityForm>(EMPTY_ID);
   const [personal, setPersonal] = useState({ firstName: '', lastName: '', phone: '' });
   const [files, setFiles] = useState<Record<string, File | null>>({});
+  const [previews, setPreviews] = useState<Record<string, string>>({});
   const [step, setStep] = useState<1 | 2>(1);
   const [submitting, setSubmitting] = useState(false);
-  const [downloading, setDownloading] = useState('');
+  const [resuming, setResuming] = useState(false);
+  const [confirmResume, setConfirmResume] = useState(false);
+  const [preview, setPreview] = useState<{ url: string; name: string } | null>(null);
+  const previewRef = useRef<Record<string, string>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -63,16 +134,11 @@ export function ClientKycPage() {
       setCaseData(latest);
       if (latest?.identity) {
         setIdentity({
-          documentType: latest.identity.documentType || ID_TYPES[0],
+          documentType: findType(latest.identity.documentType).value,
           documentNumber: latest.identity.documentNumber || '',
           issuedAt: latest.identity.issuedAt || '',
           expiresAt: latest.identity.expiresAt || '',
-          country: latest.identity.country || 'Congo',
-          city: latest.identity.city || user?.city || '',
-          address: latest.identity.address || user?.address || '',
         });
-      } else {
-        setIdentity((f) => ({ ...f, city: f.city || user?.city || '', address: f.address || user?.address || '' }));
       }
       setError('');
     } catch (err) {
@@ -80,17 +146,111 @@ export function ClientKycPage() {
     } finally {
       setLoading(false);
     }
-  }, [user?.firstName, user?.lastName, user?.phone, user?.city, user?.address]);
+  }, [user?.firstName, user?.lastName, user?.phone]);
 
   useEffect(() => { void load(); }, [load]);
 
-  const canSubmit = !caseData || ['awaiting_documents', 'rejected'].includes(caseData.status);
-  const sending = caseData?.status === 'pending' || caseData?.status === 'in_review';
+  useEffect(() => () => {
+    Object.values(previewRef.current).forEach((url) => URL.revokeObjectURL(url));
+  }, []);
 
-  const resetForm = () => {
-    setFiles({});
-    setStep(1);
+  const status = caseData?.status ?? 'draft';
+  const sending = status === 'pending' || status === 'in_review';
+  const attemptCount = Number(caseData?.resubmissionCount ?? 0);
+  const attemptsExhausted = status === 'rejected' && attemptCount >= 2;
+  const canEdit = !caseData || status === 'awaiting_documents' || (status === 'rejected' && !attemptsExhausted);
+  const selectedType = useMemo(() => findType(identity.documentType), [identity.documentType]);
+  const requiredSlots = selectedType.slots.filter((slot) => slot.required);
+
+  const setDocumentType = (value: string) => {
+    const nextType = findType(value);
+    const allowed = new Set(nextType.slots.map((slot) => slot.key));
+    // Les justificatifs importés qui ne correspondent plus au type choisi sont retirés.
+    setFiles((prev) => Object.fromEntries(Object.entries(prev).filter(([key, file]) => allowed.has(key) && file)));
+    setPreviews((prev) => {
+      const next: Record<string, string> = {};
+      for (const [key, url] of Object.entries(prev)) {
+        if (allowed.has(key)) next[key] = url;
+        else URL.revokeObjectURL(url);
+      }
+      previewRef.current = next;
+      return next;
+    });
+    setIdentity((prev) => ({ ...prev, documentType: nextType.value }));
+  };
+
+  const attachFile = (slot: DocSlot, file: File | undefined) => {
+    if (!file) return;
+    setFiles((prev) => ({ ...prev, [slot.key]: file }));
+    setPreviews((prev) => {
+      if (prev[slot.key]) URL.revokeObjectURL(prev[slot.key]);
+      const url = file.type.startsWith('image/') ? URL.createObjectURL(file) : '';
+      const next = { ...prev, [slot.key]: url };
+      previewRef.current = next;
+      return next;
+    });
     setError('');
+  };
+
+  const removeFile = (slot: DocSlot) => {
+    setFiles((prev) => ({ ...prev, [slot.key]: null }));
+    setPreviews((prev) => {
+      if (prev[slot.key]) URL.revokeObjectURL(prev[slot.key]);
+      const next = { ...prev, [slot.key]: '' };
+      previewRef.current = next;
+      return next;
+    });
+  };
+
+  const openPreview = (slot: DocSlot) => {
+    const file = files[slot.key];
+    if (!file) return;
+    const url = previews[slot.key] || URL.createObjectURL(file);
+    setPreview({ url, name: `${slot.label} — ${file.name}` });
+  };
+
+  const missingSlots = requiredSlots.filter((slot) => !files[slot.key]);
+  const identityError = identityIssue(identity);
+  const formReady = !identityError && identity.documentNumber.replace(/\s+/g, '').length >= 4
+    && personal.firstName.trim().length >= 2
+    && personal.lastName.trim().length >= 2
+    && missingSlots.length === 0;
+
+  // Reprise d'un dossier rejeté : confirmation explicite, réinitialisation du
+  // formulaire actif, notification de l'agent. L'ancienne version reste archivée.
+  const resumeRequest = async () => {
+    if (!caseData) return;
+    if (attemptsExhausted) {
+      setError('Vous avez épuisé vos deux nouvelles soumissions après le rejet initial. Contactez le support pour toute situation particulière.');
+      return;
+    }
+    setConfirmResume(true);
+  };
+
+  const performResume = async () => {
+    if (!caseData) return;
+    setConfirmResume(false);
+    setResuming(true);
+    setError('');
+    setInfo('');
+    try {
+      await kycApi.resume(caseData.publicId);
+      Object.values(previewRef.current).forEach((url) => URL.revokeObjectURL(url));
+      previewRef.current = {};
+      setFiles({});
+      setPreviews({});
+      setIdentity(EMPTY_ID);
+      setStep(1);
+      setInfo('Votre demande a été reprise. Renseignez à nouveau vos informations et importez de nouveaux justificatifs.');
+      window.setTimeout(() => {
+        document.getElementById('kyc-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 50);
+      await load();
+    } catch (err) {
+      setError(errorMessage(err, 'La reprise de la demande a échoué.'));
+    } finally {
+      setResuming(false);
+    }
   };
 
   const uploadAndSubmit = async () => {
@@ -106,16 +266,17 @@ export function ClientKycPage() {
         });
         await refresh();
       }
+      if (missingSlots.length > 0) {
+        setError(`Joignez les justificatifs obligatoires : ${missingSlots.map((slot) => slot.label).join(', ')}.`);
+        setSubmitting(false);
+        setStep(1);
+        return;
+      }
       const documents: { documentType: string; filePublicId: string }[] = [];
       for (const [documentType, file] of Object.entries(files)) {
         if (!file) continue;
         const uploaded = await kycApi.uploadDocument(file, 'kyc');
         documents.push({ documentType, filePublicId: uploaded.filePublicId });
-      }
-      if (documents.length === 0) {
-        setError('Joignez au moins votre pièce d’identité pour soumettre le dossier.');
-        setSubmitting(false);
-        return;
       }
       await kycApi.submit({
         identity: {
@@ -123,14 +284,16 @@ export function ClientKycPage() {
           documentNumber: identity.documentNumber.trim(),
           ...(identity.issuedAt ? { issuedAt: identity.issuedAt } : {}),
           ...(identity.expiresAt ? { expiresAt: identity.expiresAt } : {}),
-          country: identity.country,
-          city: identity.city.trim(),
-          address: identity.address.trim(),
         },
         documents,
       });
-      setInfo('Dossier transmis. Il sera examiné par l’équipe de vérification ALL BUSINESS.');
+      setInfo(status === 'awaiting_documents'
+        ? 'Dossier renvoyé. L’agent du centre d’appel a été notifié pour vérification.'
+        : 'Dossier transmis. Il sera examiné par l’équipe de vérification ALL BUSINESS.');
+      Object.values(previewRef.current).forEach((url) => URL.revokeObjectURL(url));
+      previewRef.current = {};
       setFiles({});
+      setPreviews({});
       setStep(1);
       await load();
     } catch (err) {
@@ -140,49 +303,58 @@ export function ClientKycPage() {
     }
   };
 
-  const downloadDoc = async (filePublicId: string, name: string) => {
-    setDownloading(filePublicId);
-    setInfo('');
-    try {
-      await kycApi.downloadFile(filePublicId, name);
-    } catch (err) {
-      setInfo(errorMessage(err, 'Téléchargement impossible.'));
-    } finally {
-      setDownloading('');
-    }
-  };
-
   if (loading) return <CSpinner label="Chargement de votre dossier KYC…" />;
 
-  const status = caseData?.status ?? 'draft';
   const statusTone = status === 'approved' ? 'success' : status === 'rejected' ? 'danger' : status === 'draft' ? 'neutral' : 'warning';
+  const submitLabel = status === 'awaiting_documents' ? 'Renvoyer le dossier' : 'Envoyer le dossier';
 
   return (
     <>
       <CPageHead
-        eyebrow="Vérification d'identité"
         title="Mon identification (KYC)"
-        subtitle="Sécurisez vos dossiers en soumettant une pièce d'identité valide. Vos documents restent privés et ne sont jamais publics."
-        actions={<button type="button" className="cp-btn cp-btn--secondary" onClick={() => navigate('/espace-client/tableau-de-bord')}><ArrowLeft size={15} /> Tableau de bord</button>}
+        subtitle="Soumettez une pièce d'identité valide. Vos documents restent privés et ne sont jamais publics."
+        actions={
+          <>
+            {status === 'rejected' && !attemptsExhausted ? (
+              <button type="button" className="cp-btn cp-btn--white" disabled={resuming} onClick={() => void resumeRequest()}>
+                <RotateCcw size={15} /> {resuming ? 'Reprise…' : 'Reprendre la demande'}
+              </button>
+            ) : null}
+            <button type="button" className="cp-btn cp-btn--secondary" onClick={() => navigate(dashboardPath)}><ArrowLeft size={15} /> Tableau de bord</button>
+          </>
+        }
       />
 
       {error ? <CAlert kind="error">{error}</CAlert> : null}
       {info ? <CAlert kind={info.includes('impossible') ? 'error' : 'success'}>{info}</CAlert> : null}
 
       {step === 2 ? (
-        <CPanel title="Récapitulatif avant soumission" subtitle="Vérifiez les informations : elles seront transmises à l'agent KYC.">
-          <div className="cp-kv"><span>Titulaire</span><strong>{[user?.firstName, user?.lastName].filter(Boolean).join(' ') || '—'}</strong></div>
-          <div className="cp-kv"><span>Type de pièce</span><strong>{identity.documentType}</strong></div>
+        <CPanel title="Récapitulatif avant soumission" subtitle="Vérifiez les informations et chaque image avant l'envoi.">
+          <div className="cp-kv"><span>Titulaire</span><strong>{[personal.firstName, personal.lastName].filter(Boolean).join(' ') || '—'}</strong></div>
+          <div className="cp-kv"><span>Type de pièce</span><strong>{selectedType.label}</strong></div>
           <div className="cp-kv"><span>Numéro</span><strong>{identity.documentNumber || '—'}</strong></div>
-          <div className="cp-kv"><span>Délivrée le</span><strong>{identity.issuedAt ? formatDate(identity.issuedAt) : 'Non précisé'}</strong></div>
+          <div className="cp-kv"><span>Émise le</span><strong>{identity.issuedAt ? formatDate(identity.issuedAt) : 'Non précisé'}</strong></div>
           <div className="cp-kv"><span>Expire le</span><strong>{identity.expiresAt ? formatDate(identity.expiresAt) : 'Non précisé'}</strong></div>
-          <div className="cp-kv"><span>Pays / ville</span><strong>{[identity.country, identity.city].filter(Boolean).join(' · ') || '—'}</strong></div>
-          <div className="cp-kv"><span>Adresse</span><strong>{identity.address || '—'}</strong></div>
-          <div className="cp-kv"><span>Pièces jointe</span><strong>{Object.values(files).filter(Boolean).length} fichier(s)</strong></div>
+          <div style={{ margin: '14px 0' }}>
+            <strong style={{ display: 'block', fontSize: 13, marginBottom: 8 }}>Pièces justificatives</strong>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10 }}>
+              {selectedType.slots.filter((slot) => files[slot.key]).map((slot) => (
+                <div key={slot.key} style={{ border: '1px solid var(--cp-line)', borderRadius: 10, padding: 10 }}>
+                  {previews[slot.key]
+                    ? <img src={previews[slot.key]} alt={slot.label} style={{ width: '100%', height: 96, objectFit: 'cover', borderRadius: 7 }} />
+                    : <div className="cp-hint" style={{ height: 96, display: 'grid', placeItems: 'center', background: 'var(--cp-surface-2)', borderRadius: 7 }}>Document PDF</div>}
+                  <div style={{ fontSize: 12.2, fontWeight: 650, marginTop: 8 }}>{slot.label}</div>
+                  <div className="cp-hint" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{files[slot.key]?.name}</div>
+                  <button type="button" className="cp-btn cp-btn--ghost cp-btn--sm" style={{ marginTop: 6 }} onClick={() => openPreview(slot)}><Eye size={13} /> Vérifier l'image</button>
+                </div>
+              ))}
+            </div>
+          </div>
+          <CAlert kind="info">En confirmant, vous certifiez l'exactitude des informations et l'authenticité des pièces transmises.</CAlert>
           <div className="cp-row" style={{ marginTop: 16 }}>
             <button type="button" className="cp-btn cp-btn--secondary" onClick={() => setStep(1)}><ArrowLeft size={15} /> Modifier</button>
             <button type="button" className="cp-btn cp-btn--primary" disabled={submitting} onClick={() => void uploadAndSubmit()}>
-              {submitting ? 'Transmission…' : 'Soumettre mon dossier'}
+              <FileUp size={15} /> {submitting ? 'Transmission…' : submitLabel}
             </button>
           </div>
         </CPanel>
@@ -197,20 +369,40 @@ export function ClientKycPage() {
                     <span className="cp-hint">Version {caseData?.version ?? 1} · déposé le {formatDate(caseData?.updatedAt)}</span>
                   </div>
                   <CAlert kind="info">Le dossier est en cours d'examen. Aucune nouvelle soumission n'est possible tant que la vérification n'est pas terminée.</CAlert>
-                  <button type="button" className="cp-btn cp-btn--secondary cp-btn--sm" onClick={() => navigate('/espace-client/messages')}>Contacter l'équipe</button>
+                  <button type="button" className="cp-btn cp-btn--secondary cp-btn--sm" onClick={() => navigate(messagesPath)}>Contacter l'équipe</button>
                 </CPanel>
               ) : status === 'approved' ? (
                 <CPanel title="Identité vérifiée" subtitle="Votre dossier KYC est validé.">
                   <div className="cp-row" style={{ marginBottom: 10 }}><CheckCircle2 size={18} style={{ color: 'var(--cp-ok)' }} /><strong style={{ fontSize: 14 }}>Dossier validé</strong></div>
                   <CAlert kind="success">Votre identité a été vérifiée. Vous pouvez désormais recevoir des missions et régler vos prestations.</CAlert>
                 </CPanel>
+              ) : attemptsExhausted ? (
+                <CPanel title="Nouvelles soumissions épuisées" subtitle="Deux reprises ont déjà été effectuées après le rejet initial.">
+                  <CAlert kind="error">
+                    Vous avez épuisé vos deux nouvelles soumissions KYC possibles après le rejet initial. Aucune nouvelle reprise n'est autorisée. Contactez le support ALL BUSINESS pour toute situation particulière.
+                  </CAlert>
+                  <button type="button" className="cp-btn cp-btn--secondary cp-btn--sm" onClick={() => navigate(messagesPath)}>Contacter le support</button>
+                </CPanel>
               ) : (
+                <div id="kyc-form">
                 <CPanel
-                  title="Soumettre mon identification"
-                  subtitle={caseData ? 'Complétez le dossier avec les informations et pièces demandées.' : 'Renseignez votre pièce d’identité et joignez les justificatifs.'}
+                  title={status === 'awaiting_documents' ? 'Compléter mon dossier' : 'Soumettre mon identification'}
+                  subtitle={status === 'awaiting_documents'
+                    ? 'Corrigez ou complétez les éléments demandés puis renvoyez le dossier.'
+                    : 'Renseignez votre pièce d’identité et joignez les justificatifs correspondants.'}
                 >
-                  {caseData?.decisionReason ? <CAlert kind="warning">Motif de la demande de compléments : {caseData.decisionReason}</CAlert> : null}
-                  <form onSubmit={(e) => { e.preventDefault(); if (identity.documentNumber.trim()) setStep(2); }}>
+                  {caseData?.decisionReason ? (
+                    <CAlert kind="warning">
+                      {status === 'awaiting_documents' ? 'Complément demandé par l’agent : ' : 'Motif du rejet : '}
+                      {caseData.decisionReason}
+                    </CAlert>
+                  ) : null}
+                  {status === 'rejected' ? (
+                    <CAlert kind="info">
+                      Nouvelle soumission {attemptCount + 1} sur 2 après le rejet initial. Cliquez sur « Reprendre la demande » pour réinitialiser le formulaire avant de le compléter.
+                    </CAlert>
+                  ) : null}
+                  <form onSubmit={(e) => { e.preventDefault(); if (formReady) setStep(2); }}>
                     <div className="cp-form-section">
                       <h3>Informations personnelles</h3>
                       <div className="cp-form-grid">
@@ -219,7 +411,6 @@ export function ClientKycPage() {
                         <label className="cp-field"><span>E-mail</span><input className="cp-input" value={user?.email ?? ''} readOnly /></label>
                         <label className="cp-field"><span>Téléphone</span><input className="cp-input" value={personal.phone} onChange={(e) => setPersonal({ ...personal, phone: e.target.value })} placeholder="+242 06 000 00 00" /></label>
                       </div>
-                      <p className="cp-hint">Vos nom, prénom et téléphone sont mis à jour sur votre compte lors de la soumission. L'adresse e-mail se modifie dans <button type="button" className="cp-link" onClick={() => navigate('/espace-client/parametres')}>Paramètres</button>.</p>
                     </div>
 
                     <div className="cp-form-section">
@@ -227,80 +418,80 @@ export function ClientKycPage() {
                       <div className="cp-form-grid">
                         <label className="cp-field">
                           <span>Type de document *</span>
-                          <select className="cp-select" value={identity.documentType} onChange={(e) => setIdentity({ ...identity, documentType: e.target.value })}>
-                            {ID_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+                          <select className="cp-select" value={identity.documentType} onChange={(e) => setDocumentType(e.target.value)}>
+                            {DOCUMENT_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
                           </select>
                         </label>
                         <label className="cp-field">
                           <span>Numéro de la pièce *</span>
-                          <input className="cp-input" value={identity.documentNumber} onChange={(e) => setIdentity({ ...identity, documentNumber: e.target.value })} required />
+                          <input
+                            className="cp-input"
+                            inputMode="numeric"
+                            placeholder="15 17 23 42 70 582"
+                            value={identity.documentNumber}
+                            onChange={(e) => setIdentity({ ...identity, documentNumber: formatDocumentNumber(e.target.value) })}
+                            required
+                          />
+                          <small className="cp-hint">Chiffres uniquement — 14 chiffres maximum.</small>
                         </label>
-                        <label className="cp-field"><span>Date de délivrance</span><input type="date" className="cp-input" value={identity.issuedAt} onChange={(e) => setIdentity({ ...identity, issuedAt: e.target.value })} /></label>
+                        <label className="cp-field"><span>Date d'émission</span><input type="date" className="cp-input" value={identity.issuedAt} onChange={(e) => setIdentity({ ...identity, issuedAt: e.target.value })} /></label>
                         <label className="cp-field"><span>Date d'expiration</span><input type="date" className="cp-input" value={identity.expiresAt} onChange={(e) => setIdentity({ ...identity, expiresAt: e.target.value })} /></label>
                       </div>
+                      <small className="cp-hint">
+                        Carte nationale d'identité et NIU : 10 ans entre l'émission et l'expiration. Passeport : 5 ans.
+                      </small>
+                      {identityError ? <CAlert kind="error">{identityError}</CAlert> : null}
                     </div>
 
                     <div className="cp-form-section">
-                      <h3>Localisation</h3>
-                      <div className="cp-form-grid">
-                        <label className="cp-field"><span>Pays</span><input className="cp-input" value={identity.country} onChange={(e) => setIdentity({ ...identity, country: e.target.value })} /></label>
-                        <label className="cp-field"><span>Ville</span><input className="cp-input" value={identity.city} onChange={(e) => setIdentity({ ...identity, city: e.target.value })} /></label>
+                      <h3>Pièces justificatives — {selectedType.label}</h3>
+                      <p className="cp-hint" style={{ marginBottom: 12 }}>
+                        Les emplacements s’adaptent au type de document sélectionné. Formats acceptés : PNG, JPEG, WebP ou PDF — 8 Mo maximum par fichier.
+                      </p>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+                        {selectedType.slots.map((slot) => {
+                          const file = files[slot.key];
+                          return (
+                            <div key={slot.key} style={{ border: '1px solid var(--cp-line)', borderRadius: 10, padding: 12 }}>
+                              <strong style={{ display: 'block', fontSize: 12.8 }}>{slot.label}{slot.required ? ' *' : ''}</strong>
+                              <small className="cp-hint" style={{ display: 'block', marginBottom: 8 }}>{slot.hint}</small>
+                              {file ? (
+                                <>
+                                  {previews[slot.key]
+                                    ? <img src={previews[slot.key]} alt={slot.label} style={{ width: '100%', height: 110, objectFit: 'cover', borderRadius: 8 }} />
+                                    : <div className="cp-hint" style={{ height: 110, display: 'grid', placeItems: 'center', background: 'var(--cp-surface-2)', borderRadius: 8 }}>Document PDF</div>}
+                                  <div className="cp-hint" style={{ margin: '7px 0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{file.name}</div>
+                                  <div className="cp-row" style={{ gap: 6 }}>
+                                    <button type="button" className="cp-btn cp-btn--ghost cp-btn--sm" onClick={() => openPreview(slot)}><Eye size={13} /> Vérifier</button>
+                                    <label className="cp-btn cp-btn--ghost cp-btn--sm" style={{ cursor: 'pointer' }}>
+                                      <Plus size={13} /> Remplacer
+                                      <input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" style={{ display: 'none' }} onChange={(e) => attachFile(slot, e.target.files?.[0])} />
+                                    </label>
+                                    <button type="button" className="cp-btn cp-btn--ghost cp-btn--sm" onClick={() => removeFile(slot)}><Trash2 size={13} /> Retirer</button>
+                                  </div>
+                                </>
+                              ) : (
+                                <label className="cp-btn cp-btn--secondary cp-btn--sm" style={{ cursor: 'pointer' }}>
+                                  <Plus size={14} /> Ajouter un justificatif
+                                  <input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" style={{ display: 'none' }} onChange={(e) => attachFile(slot, e.target.files?.[0])} />
+                                </label>
+                              )}
+                            </div>
+                          );
+                        })}
                       </div>
-                      <label className="cp-field"><span>Adresse</span><input className="cp-input" value={identity.address} onChange={(e) => setIdentity({ ...identity, address: e.target.value })} placeholder="Rue, numéro, quartier" /></label>
-                    </div>
-
-                    <div className="cp-form-section">
-                      <h3>Pièces justificatives</h3>
-                      <p className="cp-hint" style={{ marginBottom: 10 }}>La pièce d'identité recto est obligatoire. Formats acceptés : PNG, JPEG, WebP ou PDF — 8 Mo maximum par fichier.</p>
-                      {DOC_TYPES.map((doc) => (
-                        <label className="cp-field" key={doc.value}>
-                          <span>{doc.label}{doc.value === 'identity_front' ? ' *' : ''}</span>
-                          <input
-                            type="file"
-                            accept="image/png,image/jpeg,image/webp,application/pdf"
-                            onChange={(e) => setFiles((prev) => ({ ...prev, [doc.value]: e.target.files?.[0] ?? null }))}
-                            style={{ padding: 8 }}
-                          />
-                        </label>
-                      ))}
                     </div>
 
                     <div className="cp-form-foot">
                       <span className="cp-hint">Un récapitulatif vous sera présenté avant l'envoi.</span>
-                      <button type="submit" className="cp-btn cp-btn--primary" disabled={!identity.documentNumber.trim() || !files.identity_front || personal.firstName.trim().length < 2 || personal.lastName.trim().length < 2}>
+                      <button type="submit" className="cp-btn cp-btn--primary" disabled={!formReady}>
                         Vérifier le dossier <FileUp size={15} />
                       </button>
                     </div>
                   </form>
                 </CPanel>
-              )}
-
-              {/* Section demandée juste sous « Dossier en cours de vérification ». */}
-              <CPanel title="Mes pièces et confidentialité" subtitle="Documents transmis, leur état et la protection de vos données.">
-                {caseData && caseData.documents.length > 0 ? (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginBottom: 12 }}>
-                    {caseData.documents.map((d) => (
-                      <div key={d.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 10px', border: '1px solid var(--cp-line)', borderRadius: 9 }}>
-                        <UserRound size={14} />
-                        <span style={{ flex: 1, fontSize: 12.2 }}>{DOC_TYPES.find((t) => t.value === d.document_type)?.label ?? d.document_type}<small className="cp-hint" style={{ display: 'block' }}>{d.original_name ?? 'Pièce'}</small></span>
-                        {d.file_public_id ? (
-                          <button type="button" className="cp-btn cp-btn--ghost cp-btn--sm" disabled={downloading === d.file_public_id} onClick={() => void downloadDoc(d.file_public_id!, d.original_name ?? 'document')}>
-                            <Download size={13} />
-                          </button>
-                        ) : null}
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="cp-hint" style={{ marginBottom: 10 }}>Aucune pièce transmise pour le moment.</p>
-                )}
-                <div className="cp-row" style={{ alignItems: 'flex-start', gap: 8 }}>
-                  <ShieldCheck size={17} style={{ flex: 'none', color: 'var(--cp-primary)', marginTop: 1 }} />
-                  <p className="cp-hint" style={{ margin: 0 }}>
-                    Vos pièces sont stockées de façon privée et ne sont consultables que par les agents de vérification habilités. Chaque consultation est journalisée.
-                  </p>
                 </div>
-              </CPanel>
+              )}
             </div>
 
             <div className="cp-stack">
@@ -322,12 +513,40 @@ export function ClientKycPage() {
               </CPanel>
             </div>
           </div>
-
-          {caseData && !sending && status !== 'approved' ? (
-            <button type="button" className="cp-link" style={{ marginTop: 14 }} onClick={resetForm}>Réinitialiser le formulaire</button>
-          ) : null}
         </>
       )}
+
+      <CModal
+        open={confirmResume}
+        title="Reprendre la demande KYC"
+        onClose={() => setConfirmResume(false)}
+      >
+        <p className="cp-hint" style={{ marginBottom: 14 }}>
+          Voulez-vous réellement reprendre votre demande KYC ? Cette action réinitialisera les
+          informations de votre formulaire actuel.
+        </p>
+        <div className="cp-row" style={{ justifyContent: 'flex-end', gap: 8 }}>
+          <button type="button" className="cp-btn cp-btn--secondary" onClick={() => setConfirmResume(false)}>
+            Annuler
+          </button>
+          <button type="button" className="cp-btn cp-btn--primary" onClick={() => void performResume()}>
+            Oui
+          </button>
+        </div>
+      </CModal>
+
+      {preview ? (
+        <CModal open title="Vérification du justificatif" onClose={() => setPreview(null)}>
+          <p className="cp-hint" style={{ marginBottom: 10 }}>{preview.name}</p>
+          {preview.url
+            ? <img src={preview.url} alt="Justificatif" style={{ width: '100%', borderRadius: 10 }} />
+            : <p className="cp-hint">Ce fichier est un PDF. Ouvrez-le pour le vérifier.</p>}
+          <div className="cp-row" style={{ marginTop: 12 }}>
+            {preview.url ? <a className="cp-btn cp-btn--secondary cp-btn--sm" href={preview.url} target="_blank" rel="noreferrer">Ouvrir dans un onglet</a> : null}
+            <button type="button" className="cp-btn cp-btn--primary cp-btn--sm" onClick={() => setPreview(null)}>Fermer</button>
+          </div>
+        </CModal>
+      ) : null}
     </>
   );
 }

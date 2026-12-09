@@ -59,7 +59,7 @@ export function MyProductsPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [res, tree] = await Promise.all([productsApi.mine(), catalogApi.sectors()]);
+      const [res, tree] = await Promise.all([productsApi.mine(), productsApi.categories()]);
       setRows(Array.isArray(res) ? res : []);
       setSectors(Array.isArray(tree) ? tree.filter((s) => s.status === 'active') : []);
       setError('');

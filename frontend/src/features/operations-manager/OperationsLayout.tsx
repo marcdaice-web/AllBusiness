@@ -79,6 +79,14 @@ export function OperationsLayout({ children }: { children?: ReactNode }) {
   const [counts, setCounts] = useState({ dossiers: 0, kyc: 0, ordres: 0, missions: 0, incidents: 0, claims: 0 });
   const userBoxRef = useRef<HTMLDivElement>(null);
   const avatarUrl = useAvatarUrl(user?.avatarUrl ?? null);
+  const [companyLogoUrl, setCompanyLogoUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    import('../../api/endpoints').then(({ settingsApi }) =>
+      settingsApi.logoUrl().then((u) => { if (active) setCompanyLogoUrl(u); }).catch(() => { if (active) setCompanyLogoUrl(null); }),
+    );
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => { setAvatarFailed(false); }, [avatarUrl]);
 
@@ -240,7 +248,12 @@ export function OperationsLayout({ children }: { children?: ReactNode }) {
       <aside className="cp-side" id="cp-sidebar" aria-label="Navigation responsable des opérations">
         <div className="cp-side__head">
           <div className="cp-side__brand">
-            <strong>ALL<span>BUSINESS</span></strong>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+              {companyLogoUrl ? (
+                <img src={companyLogoUrl} alt="Logo de l'entreprise" style={{ width: 28, height: 28, objectFit: 'contain', borderRadius: 6, background: '#fff', padding: 2, flexShrink: 0 }} />
+              ) : null}
+              <strong>ALL<span>BUSINESS</span></strong>
+            </div>
             <small>Opérations</small>
           </div>
           <button

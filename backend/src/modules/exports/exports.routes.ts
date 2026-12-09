@@ -11,12 +11,26 @@ import { requirePermission } from '../../common/middlewares/authorize.middleware
 import { query } from '../../config/database.js';
 import { renderTablePdf, renderTableXlsx, type ExportTable } from './exports.render.js';
 
-type Actor = { id: number; publicId: string; accountType: string; permissions: Set<string> };
+type Actor = {
+  id: number;
+  publicId: string;
+  accountType: string;
+  permissions: Set<string>;
+  firstName?: string | null;
+  lastName?: string | null;
+};
 
-const actor = (req: { auth?: { id: number; publicId: string; accountType: string; permissions: Set<string> } }): Actor => {
+const actor = (req: { auth?: { id: number; publicId: string; accountType: string; permissions: Set<string>; firstName?: string | null; lastName?: string | null } }): Actor => {
   const a = req.auth;
   if (!a) throw new Error('auth manquant');
-  return { id: a.id, publicId: a.publicId, accountType: a.accountType, permissions: a.permissions };
+  return {
+    id: a.id,
+    publicId: a.publicId,
+    accountType: a.accountType,
+    permissions: a.permissions,
+    firstName: a.firstName,
+    lastName: a.lastName,
+  };
 };
 
 function csv(value: unknown): string {
@@ -172,17 +186,31 @@ async function journalTable(): Promise<ExportTable> {
   };
 }
 
-async function auditTable(): Promise<ExportTable> {
+async function auditTable(a: Actor, filters: { from?: string; to?: string } = {}): Promise<ExportTable> {
+  const where: string[] = [];
+  const params: unknown[] = [];
+  if (filters.from) {
+    where.push('a.created_at >= ?');
+    params.push(`${filters.from} 00:00:00`);
+  }
+  if (filters.to) {
+    where.push('a.created_at <= ?');
+    params.push(`${filters.to} 23:59:59`);
+  }
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const rows = await query<RowDataPacket[]>(
     `SELECT a.id AS id, a.action AS action, a.entity_type AS entity_type, a.entity_id AS entity_id,
             a.result AS result, a.reason AS reason, a.ip_address AS ip_address, a.created_at AS created_at,
             COALESCE(u.public_id, '') AS actor
      FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_id
+     ${whereSql}
      ORDER BY a.id DESC`,
+    params,
   );
+  const adminName = [a.firstName, a.lastName].filter(Boolean).join(' ').trim() || a.publicId;
   return {
-    title: "Journal d'audit",
-    subtitle: stampLabel(),
+    title: "Historique d'activités",
+    subtitle: `Généré par ${adminName} — ${stampLabel()}`,
     headers: ['ID', 'Action', 'Entité', 'ID entité', 'Résultat', 'Motif', 'IP', 'Horodatage', 'Acteur'],
     rows: rows.map((r) => [
       r.id, r.action, r.entity_type, r.entity_id, r.result, r.reason, r.ip_address, r.created_at, r.actor,
@@ -233,7 +261,10 @@ for (const format of ['pdf', 'xlsx', 'csv'] as const) {
     await sendFormatted(res, 'all-business-journal', format, await journalTable());
   });
   exportsRouter.get(`/audit.${format}`, requirePermission('audit.view'), async (req, res) => {
-    await sendFormatted(res, 'all-business-audit', format, await auditTable());
+    const date = (value: unknown): string | undefined =>
+      typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined;
+    const filters = { from: date(req.query.from), to: date(req.query.to) };
+    await sendFormatted(res, 'all-business-audit', format, await auditTable(actor(req), filters));
   });
   exportsRouter.get(`/sales.${format}`, requirePermission('sale.view_own', 'sale.view_all'), async (req, res) => {
     await sendFormatted(res, 'all-business-ventes', format, await salesTable(actor(req)));

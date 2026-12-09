@@ -5,6 +5,7 @@ import { requirePermission } from '../../common/middlewares/authorize.middleware
 import { validate } from '../../common/middlewares/validate.middleware.js';
 import { ok } from '../../common/http.js';
 import * as service from './finance.service.js';
+import { renderTablePdf } from '../exports/exports.render.js';
 
 const actor = (req: { auth?: { id: number; publicId: string; permissions: Set<string> } }): service.Actor => {
   const a = req.auth;
@@ -100,6 +101,72 @@ financeRouter.post(
 /** GET /api/v1/finance/reconciliations — historique des rapprochements. */
 financeRouter.get('/reconciliations', requirePermission('finance.reconcile'), async (_req, res) => {
   ok(res, await service.listReconciliations());
+});
+
+/** GET /api/v1/finance/commission-rates — barème officiel des commissions, en lecture
+ *  seule pour tous les comptes connectés (le vendeur consulte le taux applicable). */
+financeRouter.get('/commission-rates', async (_req, res) => {
+  ok(res, await service.listCommissionRates());
+});
+
+const commissionRateSchema = z.object({
+  sector: z.string().trim().min(1).max(120),
+  category: z.string().trim().max(120).optional().nullable(),
+  subcategory: z.string().trim().max(120).optional().nullable(),
+  ratePct: z.number().min(0).max(100),
+  minAmount: z.number().int().min(0).optional().nullable(),
+  maxAmount: z.number().int().min(0).optional().nullable(),
+  notes: z.string().trim().max(500).optional().nullable(),
+  status: z.enum(['active', 'inactive']).optional(),
+});
+
+/** POST /api/v1/finance/commission-rates — ajout d'une ligne du barème. */
+financeRouter.post(
+  '/commission-rates',
+  requirePermission('commission.manage'),
+  validate(commissionRateSchema),
+  async (req, res) => {
+    ok(res, await service.createCommissionRate(req.body), undefined, 201);
+  },
+);
+
+/** PATCH /api/v1/finance/commission-rates/:id — modification d'une ligne du barème. */
+financeRouter.patch(
+  '/commission-rates/:id',
+  requirePermission('commission.manage'),
+  validate(commissionRateSchema),
+  async (req, res) => {
+    ok(res, await service.updateCommissionRate(Number(req.params.id), req.body));
+  },
+);
+
+/** DELETE /api/v1/finance/commission-rates/:id — retrait d'une ligne du barème. */
+financeRouter.delete('/commission-rates/:id', requirePermission('commission.manage'), async (req, res) => {
+  ok(res, await service.deleteCommissionRate(Number(req.params.id)));
+});
+
+/** GET /api/v1/finance/commission-rates/model.pdf — modèle PDF du barème. */
+financeRouter.get('/commission-rates/model.pdf', requirePermission('commission.manage'), async (req, res) => {
+  const sectorFilter = req.query.sector === 'prestataires' ? 'Prestataires' : req.query.sector === 'vendeurs' ? 'Vendeurs' : undefined;
+  const rows = (await service.listCommissionRates()) as Record<string, unknown>[];
+  const filtered = sectorFilter ? rows.filter((r) => String(r.sector ?? '') === sectorFilter) : rows;
+  const table = {
+    title: `Modèle de barème — ${sectorFilter ?? 'Tous'}`,
+    subtitle: `Généré le ${new Date().toLocaleString('fr-FR')} — ALL BUSINESS`,
+    headers: ['N°', 'Secteur', 'Sous-secteur', 'Commission / tarif', 'Description et conditions', 'Statut'],
+    rows: filtered.map((r, index) => [
+      index + 1,
+      r.sector,
+      r.subcategory ?? r.category ?? '',
+      `${Number(r.rate_pct ?? r.ratePct ?? 0)} %`,
+      r.notes ?? '',
+      r.status ?? 'active',
+    ]),
+  };
+  const pdf = await renderTablePdf(table as never);
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="modele-bareme-${sectorFilter ?? 'tous'}.pdf"`);
+  res.send(pdf);
 });
 
 /** GET /api/v1/finance/indicators — indicateurs calculés (§12.8, R9) : jamais saisis. */

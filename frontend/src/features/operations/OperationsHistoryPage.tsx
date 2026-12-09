@@ -5,8 +5,7 @@ import { CalendarDays, Download, Trash2 } from 'lucide-react';
 import { ApiError } from '../../api/client';
 import { operationsApi, type OperationItem, type OperationMode } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
-import { Alert, Badge, Button, Empty, Modal, PageHeader, Spinner } from '../../components/ui';
-import { formatDateTime } from '../../common/format';
+import { Alert, Button, Empty, Modal, PageHeader, Spinner } from '../../components/ui';
 import './operations.css';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -17,12 +16,47 @@ function detailOf(item: OperationItem): string {
   try {
     const parsed = JSON.parse(item.details) as { reason?: string | null; context?: unknown };
     if (parsed.reason) return parsed.reason;
-    if (parsed.context) return JSON.stringify(parsed.context);
+    if (parsed.context) {
+      if (typeof parsed.context === 'string') return parsed.context;
+      const values = Object.values(parsed.context as Record<string, unknown>)
+        .filter((v) => typeof v === 'string' || typeof v === 'number')
+        .map(String);
+      return values.join(' · ');
+    }
   } catch {
     return item.details;
   }
   return '';
 }
+
+const ACTION_LABELS: Record<string, string> = {
+  'request.created': 'Demande créée',
+  'request.assigned': 'Demande affectée',
+  'request.status': 'Statut de la demande modifié',
+  'request.workflow.transmit': 'Dossier transmis',
+  'request.workflow.validate': 'Dossier validé',
+  'request.workflow.reject': 'Dossier rejeté',
+  'assistant.accept': 'Assistant — proposition acceptée',
+  'assistant.reject': 'Assistant — proposition rejetée',
+  'assistant.modify': 'Assistant — proposition modifiée',
+  'assistant.redo': 'Assistant — analyse relancée',
+  'assistant.cancel': 'Assistant — proposition annulée',
+  'ad.pricing_updated': 'Tarifs publicitaires mis à jour',
+};
+
+function displayAction(item: OperationItem): string {
+  return ACTION_LABELS[item.action] || item.label || item.action;
+}
+
+const dateOnly = (iso: string) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('fr-FR');
+};
+
+const timeOnly = (iso: string) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+};
 
 export function OperationsHistoryPage() {
   const { user } = useAuth();
@@ -41,6 +75,7 @@ export function OperationsHistoryPage() {
   const [clearOpen, setClearOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
 
+
   useEffect(() => {
     if (dayFilter && monthFilter) {
       setMode('day');
@@ -57,18 +92,24 @@ export function OperationsHistoryPage() {
     }
   }, [dayFilter, monthFilter, currentYear]);
 
-  const query = useMemo(
-    () => ({ mode, ...(mode === 'day' ? { date } : {}), ...(mode === 'month' ? { month } : {}) }),
+        const query = useMemo(
+    () => ({
+      mode,
+      ...(mode === 'day' ? { date } : {}),
+      ...(mode === 'month' ? { month } : {}),
+    }),
     [mode, date, month],
   );
 
+  const queryTyped: Parameters<typeof operationsApi.list>[0] = query;
+
   const load = useCallback(async () => {
     setLoading(true);
+    setError('');
     try {
-      const res = await operationsApi.list(query);
+      const res = await operationsApi.list(queryTyped);
       setItems(Array.isArray(res.items) ? res.items : []);
       setTotal(Number(res.total ?? 0));
-      setError('');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Historique indisponible.');
     } finally {
@@ -77,6 +118,13 @@ export function OperationsHistoryPage() {
   }, [query]);
 
   useEffect(() => { void load(); }, [load]);
+
+  // Confirmation temporaire : le message disparaît automatiquement.
+  useEffect(() => {
+    if (!info) return;
+    const timer = window.setTimeout(() => setInfo(''), 2000);
+    return () => window.clearTimeout(timer);
+  }, [info]);
 
   const download = async () => {
     setDownloading(true);
@@ -90,16 +138,14 @@ export function OperationsHistoryPage() {
     }
   };
 
-  const removeOne = async (id: number) => {
+  const deleteOne = async (item: OperationItem) => {
     setError('');
-    setInfo('');
     try {
-      await operationsApi.remove(id);
-      setInfo('Opération supprimée de votre historique.');
-      setItems((prev) => prev.filter((item) => item.id !== id));
-      setTotal((prev) => Math.max(0, prev - 1));
+      await operationsApi.remove(item.id);
+      setInfo('Opération supprimée définitivement.');
+      await load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Suppression impossible.');
+      setError(err instanceof ApiError ? err.message : 'Suppression définitive impossible.');
     }
   };
 
@@ -107,12 +153,12 @@ export function OperationsHistoryPage() {
     setClearing(true);
     setError('');
     try {
-      const res = await operationsApi.clear();
-      setInfo(`${res.deleted} opération(s) supprimée(s) de votre historique.`);
+      await operationsApi.clear();
+      setInfo('Toutes les opérations de votre historique sont supprimées définitivement.');
       setClearOpen(false);
-      void load();
+      await load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Suppression impossible.');
+      setError(err instanceof ApiError ? err.message : 'Suppression définitive impossible.');
     } finally {
       setClearing(false);
     }
@@ -181,11 +227,11 @@ export function OperationsHistoryPage() {
           <table className="operations-table">
             <thead>
               <tr>
+                <th>Action</th>
+                <th>Description</th>
                 <th>Date</th>
-                <th>Opération</th>
-                <th>Ressource</th>
-                <th>Référence</th>
-                <th className="operations-table__actions-head">Action</th>
+                <th>Heure</th>
+                <th className="operations-table__actions-head">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -193,22 +239,23 @@ export function OperationsHistoryPage() {
                 const detail = detailOf(item);
                 return (
                   <tr key={item.id}>
-                    <td data-label="Date"><span className="operations-date">{formatDateTime(item.createdAt)}</span></td>
-                    <td data-label="Opération">
-                      <strong className="operations-label">{item.label}</strong>
-                      {detail ? <small className="operations-detail">{detail}</small> : null}
-                    </td>
-                    <td data-label="Ressource">
-                      {item.entityType ? <Badge status="neutral" label={item.entityType} /> : '—'}
-                    </td>
-                    <td data-label="Référence"><span className="mono">{item.entityId ?? '—'}</span></td>
                     <td data-label="Action">
+                      <strong className="operations-label">{displayAction(item)}</strong>
+                    </td>
+                    <td data-label="Description">
+                      <span className="operations-detail">
+                        {detail && detail !== displayAction(item) ? detail : '—'}
+                      </span>
+                    </td>
+                    <td data-label="Date"><span className="operations-date">{dateOnly(item.createdAt)}</span></td>
+                    <td data-label="Heure"><span className="operations-date">{timeOnly(item.createdAt)}</span></td>
+                    <td data-label="Actions">
                       <button
                         type="button"
                         className="operations-delete"
-                        onClick={() => void removeOne(item.id)}
-                        title="Supprimer cette opération"
-                        aria-label="Supprimer cette opération"
+                        onClick={() => void deleteOne(item)}
+                        title="Supprimer définitivement"
+                        aria-label="Supprimer définitivement"
                       >
                         <Trash2 size={15} />
                       </button>
@@ -223,7 +270,7 @@ export function OperationsHistoryPage() {
 
       <Modal open={clearOpen} title="Supprimer tout l’historique" onClose={() => setClearOpen(false)}>
         <p>
-          Cette action supprime définitivement <strong>{total}</strong> opération(s) de votre historique personnel.
+          Cette action supprime définitivement <strong>{total}</strong> opération(s) de votre historique.
           Elle ne concernera que votre compte et ne modifie pas le journal d’audit de la plateforme.
         </p>
         <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
@@ -233,6 +280,8 @@ export function OperationsHistoryPage() {
           </Button>
         </div>
       </Modal>
+
+
     </>
   );
 }

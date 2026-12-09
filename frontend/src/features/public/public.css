@@ -232,7 +232,9 @@ html[data-theme='dark'] .public-hero__visual {
 .reveal:nth-child(3) { transition-delay: 0.12s; }
 .reveal:nth-child(4) { transition-delay: 0.18s; }
 
-/* ---------- ÉTAPES « COMMENT ÇA MARCHE » : quatre vignettes bleues ---------- */
+/* ---------- ÉTAPES « COMMENT ÇA MARCHE » : quatre cartes sobres ----------
+   Claire : carte blanche, numéro bleu et titre noir sur la même ligne, texte noir en dessous.
+   Sombre : même structure, sans aucun fond bleu (surface sombre, textes clairs). */
 .public-section .public-steps {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -241,12 +243,12 @@ html[data-theme='dark'] .public-hero__visual {
 .public-step {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  text-align: center;
+  align-items: flex-start;
+  text-align: left;
   background: #ffffff;
   border: 1px solid #e6eaef;
   border-radius: 14px;
-  padding: 24px 18px;
+  padding: 22px 20px;
   transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
 }
 .public-step:hover {
@@ -254,45 +256,45 @@ html[data-theme='dark'] .public-hero__visual {
   transform: translateY(-3px);
   box-shadow: 0 12px 26px rgba(16, 29, 44, 0.07);
 }
-.public-step__head {
+.public-section .public-step__head {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
+  justify-content: flex-start;
   gap: 10px;
   width: 100%;
+  margin-bottom: 10px;
 }
-.public-step__num {
+.public-section .public-step__num {
   flex: none;
-  width: 36px; height: 36px;
+  width: 28px; height: 28px;
   border-radius: 50%;
   background: #2563eb;
   color: #ffffff;
   font-weight: 800;
-  font-size: 0.92rem;
+  font-size: 0.85rem;
   display: grid;
   place-items: center;
-  margin-bottom: 2px;
+  margin: 0;
 }
-.public-step h3 { margin: 0 0 6px; font-size: 1.02rem; color: #111827; }
-.public-step p { margin: 0; color: #111827; font-size: 0.9rem; line-height: 1.65; }
+.public-section .public-step h3 { margin: 0; font-size: 1rem; color: #111827; }
+.public-section .public-step p { margin: 0; color: #111827; font-size: 0.9rem; line-height: 1.65; }
 
-/* Sombre : les blocs reprennent l'apparence claire (fond blanc, titres et texte
-   noirs). Seuls les numéros restent bleus. */
-html[data-theme='dark'] .public-section .public-steps {
-  background: #0b1320;
+/* Sombre : aucun arrière-plan bleu, surface sombre et textes lisibles. */
+html[data-theme='dark'] .public-page .public-section .public-step {
+  background: #172132;
+  border-color: #263247;
 }
-html[data-theme='dark'] .public-section .public-step {
-  background: #ffffff;
-  border-color: #24334a;
+html[data-theme='dark'] .public-page .public-section .public-step:hover {
+  background: #1b2940;
+  border-color: #3b5378;
 }
-html[data-theme='dark'] .public-section .public-step__num {
+html[data-theme='dark'] .public-page .public-section .public-step__num {
   background: #2563eb;
   color: #ffffff;
 }
-html[data-theme='dark'] .public-section .public-step h3,
-html[data-theme='dark'] .public-section .public-step p {
-  color: #111827;
-}
+html[data-theme='dark'] .public-page .public-section .public-step h3 { color: #e6ebf2; }
+html[data-theme='dark'] .public-page .public-section .public-step p { color: #c3ceda; opacity: 1; }
 
 /* Responsive */
 @media (max-width: 980px) { .public-section .public-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -416,6 +418,25 @@ html[data-theme='dark'] .public-section .public-step p {
 .public-doc h2 { font-size: 1.08rem; margin: 28px 0 8px; color: var(--text); }
 .public-doc p, .public-doc li { font-size: 0.94rem; line-height: 1.68; }
 .public-doc ul { margin: 8px 0; padding-left: 20px; }
+/* Pages légales épurées : ni en-tête, ni footer — seule la carte du document,
+   terminée par un bouton « Retour en haut » bleu. */
+.public-page--legal { padding: clamp(22px, 5vw, 48px) 0; background: var(--surface); }
+.public-page--legal .public-doc { padding-top: 0; padding-bottom: 0; }
+/* Bouton « Retour » sur la même ligne que le titre, à sa gauche. */
+.public-doc__head { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin-bottom: 6px; }
+.public-doc__head h1 { margin: 0; }
+.public-doc__back {
+  display: inline-flex; align-items: center; gap: 7px;
+  text-decoration: none; font-size: 0.9rem; font-weight: 700;
+  padding: 9px 16px; border-radius: 9px;
+  color: #b91c1c; background: #ffffff; border: 1.5px solid #b91c1c;
+  transition: background-color 0.13s ease, color 0.13s ease;
+  flex: none;
+}
+.public-doc__back:hover { background: #b91c1c; color: #ffffff; }
+html[data-theme='dark'] .public-doc__back { background: #131f31; color: #fca5a5; border-color: #dc2626; }
+html[data-theme='dark'] .public-doc__back:hover { background: #dc2626; color: #ffffff; }
+
 .public-doc-back {
   display: inline-flex; align-items: center; gap: 8px; text-decoration: none;
   color: var(--text); font-weight: 700; padding: 12px 22px;
@@ -669,18 +690,12 @@ html[data-theme='dark'] .public-page .showcase-card__promo-badge {
   .public-page .public-hero h1.public-hero__brand { font-size: clamp(1.9rem, 8vw, 2.6rem); gap: 10px; }
 }
 
-/* Mobile et écrans tactiles : les galeries ne défilent plus seules, mais chaque
-   colonne se parcourt au doigt (défilement vertical natif). */
+/* Mobile et écrans tactiles : l'espace promotion défile automatiquement, comme
+   sur ordinateur. Seule la hauteur est réduite pour rester lisible au pouce. */
 @media (hover: none), (pointer: coarse) {
   .public-showcase { height: 420px; }
-  .showcase-col {
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-    touch-action: pan-y;
-    overscroll-behavior: contain;
-  }
-  .showcase-track { animation: none; transform: none; }
-  .showcase-track__item[aria-hidden='true'] { display: none; }
+  .showcase-col { overflow: hidden; }
+  .showcase-track { animation-name: showcase-up; }
 }
 
 
@@ -710,6 +725,7 @@ html[data-theme='dark'] .public-page .public-section { background: #0f1828; }
 html[data-theme='dark'] .public-page .public-section--alt { background: #0f1828; border-color: #22304a; }
 html[data-theme='dark'] .public-page .public-btn-signup { background: #111c2e; color: #8fb3e0; border-color: rgba(143, 179, 224, 0.45); }
 html[data-theme='dark'] .public-page .public-btn-signup:hover { background: #172a45; border-color: #3b82f6; }
+html[data-theme='dark'] .public-page .public-btn-login { background: #111c2e; color: #e7eef8; border-color: #3b82f6; }
 html[data-theme='dark'] .public-page .public-btn-login:hover { background: #172a45; }
 html[data-theme='dark'] .public-page .public-btn-login:active, html[data-theme='dark'] .public-page .public-btn-login:focus-visible { background: #172a45; outline: 2px solid #2f80ed; }
 html[data-theme='dark'] .public-page .public-btn-outline { border-color: #2a3b55; color: #e7eef8; }
@@ -772,32 +788,5 @@ html[data-theme='dark'] .public-page .public-btn-signup {
   .public-page--presentation .public-nav { padding-top: 9px; padding-bottom: 9px; }
 }
 
-/* ---------- « Comment ça marche » : quatre vignettes numérotées ---------- */
-.public-section .public-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
-.public-section .public-step {
-  background: var(--accent);
-  border: 1px solid var(--accent);
-  border-radius: 14px;
-  padding: 18px 16px;
-  box-shadow: none;
-  color: #ffffff;
-  text-align: center;
-}
-.public-section .public-step:hover { background: var(--accent-dark, var(--accent)); border-color: var(--accent-dark, var(--accent)); box-shadow: 0 10px 22px rgba(0,0,0,0.10); }
-.public-section .public-step__head { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 8px; }
-.public-section .public-step__num {
-  flex: none;
-  width: 28px; height: 28px; border-radius: 50%;
-  background: #ffffff; color: var(--accent);
-  font-size: 0.8rem; font-weight: 800;
-  margin: 0;
-}
-.public-section .public-step h3 { color: #ffffff; font-size: 0.98rem; margin: 0; }
-.public-section .public-step p { color: #ffffff; font-size: 0.87rem; line-height: 1.6; margin: 0; opacity: 0.92; }
-html[data-theme='dark'] .public-page .public-section .public-step { background: var(--accent-dark, #1e40af); border-color: var(--accent-dark, #1e40af); }
-html[data-theme='dark'] .public-page .public-section .public-step:hover { background: #162d6f; border-color: #162d6f; }
-html[data-theme='dark'] .public-page .public-section .public-step__num { background: #ffffff; color: #1e40af; }
-html[data-theme='dark'] .public-page .public-section .public-step h3 { color: #ffffff; }
-html[data-theme='dark'] .public-page .public-section .public-step p { color: #e5eefb; opacity: 0.92; }
-@media (max-width: 900px) { .public-section .public-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 520px) { .public-section .public-steps { grid-template-columns: 1fr; } }
+/* (Bloc « Comment ça marche » remplacé : une seule définition, plus haut dans ce fichier,
+   pour éviter que des règles tardives réintroduisent un fond bleu.) */

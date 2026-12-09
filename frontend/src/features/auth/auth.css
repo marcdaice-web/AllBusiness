@@ -770,6 +770,26 @@ html[data-theme='dark'] .photo-add { background: #172132; }
 .auth-card { position: relative; }
 html[data-theme='dark'] .auth-x:hover { background: #18304a; }
 
+/* Eyebrow au-dessus du titre (prototype) */
+.auth-eyebrow {
+  display: block; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.12em;
+  color: var(--ab-muted); text-transform: uppercase; margin-bottom: 6px; text-align: center;
+}
+/* Marque en ligne : All noir, Business rouge (identité en-tête) */
+.ab-brand-inline { font-weight: 800; letter-spacing: 0.3px; }
+.ab-brand-inline b { color: #b91c1c; }
+html[data-theme='dark'] .ab-brand-inline { color: #e6ebf2; }
+html[data-theme='dark'] .ab-brand-inline b { color: #f87171; }
+/* Mot de passe oublié : rouge, petit, à droite */
+.auth-forgot-link { font-size: 0.8rem; font-weight: 600; color: #b91c1c; text-decoration: none; }
+.auth-forgot-link:hover { text-decoration: underline; }
+html[data-theme='dark'] .auth-forgot-link { color: #f87171; }
+/* Bouton de connexion : rouge pleine largeur (prototype) */
+.auth-submit-btn {
+  width: 100%; background: #b91c1c; color: #fff; border: 1.5px solid #b91c1c;
+  box-shadow: 0 6px 14px rgba(185, 28, 28, 0.3); min-height: 44px;
+}
+.auth-submit-btn:hover:not(:disabled) { background: #991b1b; border-color: #991b1b; transform: translateY(-1px); }
 /* Bouton recevoir nouveau mot de passe réduit */
 .auth-btn--next { min-width: 0 !important; padding: 8px 14px !important; font-size: 0.86rem !important; border-radius: 8px !important; width: auto !important; }
 
@@ -801,7 +821,7 @@ html[data-theme='dark'] .auth-page--dialog .auth-card input {
 .auth-page--dialog .auth-card .field__pw-toggle { color: #5b6b7f; }
 .auth-page--dialog .auth-card .auth-x { color: #5b6b7f; }
 .auth-page--dialog .auth-card .auth-x:hover { background: #e9f2fe; color: #1d4ed8; }
-.auth-page--dialog .auth-card .linklike { color: #1d4ed8; }
+.auth-page--dialog .auth-card .linklike { color: #b91c1c; }
 .auth-page--dialog .auth-card__footer { color: #5b6b7f; }
 
 /* ---------- « Mot de passe oublié » : identité bleue (aucun vert) ---------- */
@@ -843,7 +863,15 @@ html[data-theme='dark'] .auth-card--forgot .alert--success {
 .auth-actions .auth-btn--prev + .auth-btn--next { min-width: 118px; }
 @media (max-width: 520px) {
   .auth-actions { gap: 10px; flex-wrap: wrap; }
-  .auth-actions .auth-btn--cancel { order: 3; width: 100%; }
+  /* « Annuler » sur sa propre ligne, en bas à gauche (et non à droite). */
+  .auth-actions .auth-btn--cancel {
+    order: 3;
+    flex: 1 0 100%;
+    width: 100%;
+    margin-right: 0;
+    justify-content: flex-start;
+    text-align: left;
+  }
   .auth-actions .auth-btn--prev, .auth-actions .auth-btn--next { flex: 1 1 0; }
 }
 
@@ -857,10 +885,18 @@ html[data-theme='dark'] .auth-page--dialog .auth-card {
 html[data-theme='dark'] .auth-page--dialog .auth-card h1 { color: #eef3fb; }
 html[data-theme='dark'] .auth-page--dialog .auth-card__lead { color: #c8d4e6; }
 html[data-theme='dark'] .auth-page--dialog .auth-card label.field > span:first-child { color: #c8d4e6; }
-html[data-theme='dark'] .auth-page--dialog .auth-card input {
+html[data-theme='dark'] .auth-page--dialog .auth-card input,
+html[data-theme='dark'] .auth-card .field input {
   background: #0b1220;
   color: #eef3fb;
   border-color: #2b3b53;
+}
+html[data-theme='dark'] .auth-card .field input:-webkit-autofill,
+html[data-theme='dark'] .auth-card .field input:-webkit-autofill:hover,
+html[data-theme='dark'] .auth-card .field input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px #0b1220 inset;
+  -webkit-text-fill-color: #eef3fb;
+  caret-color: #eef3fb;
 }
 html[data-theme='dark'] .auth-page--dialog .auth-card input::placeholder { color: #7f91a9; }
 html[data-theme='dark'] .auth-page--dialog .auth-card input:focus {

@@ -18,6 +18,35 @@ export function formatDate(value: string | null | undefined): string {
   return d.toLocaleDateString('fr-FR', { dateStyle: 'medium' });
 }
 
+/** Date du jour au format des champs `date` (heure locale). */
+export function todayInputDate(now = new Date()): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+/**
+ * Message d'erreur explicite pour les nouvelles demandes : dates non passées
+ * et fin strictement postérieure au début. Chaîne vide si l'intervalle est valide.
+ */
+export function dateRangeError(
+  start: string,
+  end: string,
+  options: { label?: string; allowPast?: boolean } = {},
+): string {
+  const { label = 'demande', allowPast = false } = options;
+  const today = todayInputDate();
+  if (!allowPast && start && start < today) {
+    return `La date de début de la ${label} doit être aujourd'hui ou une date future.`;
+  }
+  if (!allowPast && end && end < today) {
+    return `La date de fin de la ${label} doit être aujourd'hui ou une date future.`;
+  }
+  if (start && end && end <= start) {
+    return `La date de fin doit être strictement postérieure à la date de début de la ${label}.`;
+  }
+  return '';
+}
+
 export const MISSION_STATUS_LABELS: Record<string, string> = {
   draft_order: 'Ordre de mission préparé',
   order_sent: 'Ordre envoyé au prestataire',
@@ -70,11 +99,13 @@ export const PAYOUT_STATUS_LABELS: Record<string, string> = {
 };
 
 export const KYC_STATUS_LABELS: Record<string, string> = {
+  draft: 'Non soumis',
+  none: 'Non soumis',
   pending: 'En attente',
-  in_review: 'En examen',
+  in_review: 'En attente',
   awaiting_documents: 'Compléments demandés',
   approved: 'Validé',
-  rejected: 'Refusé',
+  rejected: 'Rejeté',
 };
 
 export const BADGE_TONES: Record<string, 'neutral' | 'info' | 'success' | 'warning' | 'danger'> = {

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ApiError } from '../../api/client';
 import { supportApi, type SupportTicket } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
+import { ProviderIncidentsPage } from '../prestataire/ProviderIncidentsPage';
 import { Alert, Badge, Button, Empty, Input, Modal, PageHeader, Spinner, DataTable, Select, Textarea } from '../../components/ui';
 import { formatDateTime } from '../../common/format';
 
@@ -40,7 +41,7 @@ const DEMO_CLAIMS: SupportTicket[] = [
 ];
 
 export function SupportPage() {
-  const { can } = useAuth();
+  const { can, roles } = useAuth();
   const [tickets, setTickets] = useState<SupportTicket[]>(DEMO_CLAIMS);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -96,7 +97,7 @@ export function SupportPage() {
     const t = resolution.ticket;
     if (!t) return;
     try {
-      await supportApi.updateTicket(t.publicId, {
+      await supportApi.updateTicket(t.publicId ?? '', {
         status: resolution.status,
         ...(resolution.text ? { resolution: resolution.text } : {}),
       });
@@ -106,6 +107,7 @@ export function SupportPage() {
     }
   };
 
+  if (roles.includes('provider')) return <ProviderIncidentsPage />;
   if (loading) return <Spinner label="Chargement du support…"/>;
 
   return (
@@ -135,7 +137,7 @@ export function SupportPage() {
             formatDateTime(t.createdAt),
             can('ticket.handle') ? (
               <span>
-                <Button onClick={() => void act(() => supportApi.updateTicket(t.publicId, { status: 'in_progress' }))}>Prendre en charge</Button>
+                <Button onClick={() => void act(() => supportApi.updateTicket(t.publicId ?? '', { status: 'in_progress' }))}>Prendre en charge</Button>
                 <Button variant="secondary" onClick={() => setResolution({ ticket: t, text: '', status: 'resolved', error: '' })}>Résoudre</Button>
               </span>
             ) : <small>Les agents vous répondent dans la conversation.</small>,

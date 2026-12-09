@@ -13,18 +13,25 @@ function systemPrefersDark(): boolean {
   return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches;
 }
 
-/** Applique la prfrence : l'attribut data-theme pilote les variables CSS.
- *  On retarde l\'application tant que le DOM est indispo pour éviter les crashs SSR/transition. */
+/** Applique la préférence : data-theme pilote les variables CSS globales,
+ *  data-cp-theme les espaces qui embarquent leurs propres variables (agent, client).
+ *  Les deux attributs restent ainsi toujours synchronisés. */
 export function applyTheme(choice: ThemeChoice): void {
   if (typeof document === 'undefined') return;
   const resolved = choice === 'system' ? (systemPrefersDark() ? 'dark' : 'light') : choice;
-  document.documentElement.setAttribute('data-theme', resolved);
+  const root = document.documentElement;
+  root.setAttribute('data-theme', resolved);
+  root.setAttribute('data-cp-theme', resolved);
 }
 
-/** Change de prfrence : application immédiate + sauvegarde du choix. */
+/** Change de préférence : application immédiate, sauvegarde et diffusion aux
+ *  mises en page montées (elles se resynchronisent via l'évènement). */
 export function storeTheme(choice: ThemeChoice): void {
   localStorage.setItem(KEY, choice);
   applyTheme(choice);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('cp-theme-changed', { detail: choice }));
+  }
 }
 
 // Initialisation ds le chargement : vite le flash du thème clair par défaut.

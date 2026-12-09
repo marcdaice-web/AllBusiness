@@ -1,5 +1,6 @@
 // Messages — échanges avec l'agent chargé du dossier, liés aux demandes et missions.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Check, MessageSquare, Pencil, Plus, Send, ShieldCheck, Smile, Trash2, X } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import {
@@ -21,6 +22,7 @@ import {
   errorMessage,
   formatDateTime,
 } from './client-ui';
+import { MessageAttachments, MessagePollCard } from '../../components/messaging/MessagingExtras';
 
 const SEEN_KEY = 'ab_cp_conv_seen';
 
@@ -39,7 +41,7 @@ function readSeen(): Record<string, number> {
   }
 }
 
-export function ClientMessagesPage() {
+export function ClientMessagesPage({ hideEyebrow = false }: { hideEyebrow?: boolean } = {}) {
   const { user } = useAuth();
   const [conversations, setConversations] = useState<ConversationItem[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
@@ -53,18 +55,43 @@ export function ClientMessagesPage() {
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [seen, setSeen] = useState<Record<string, number>>(() => readSeen());
+  const [search, setSearch] = useState('');
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
   const [creatingBusy, setCreatingBusy] = useState(false);
   const [form, setForm] = useState({ subject: '', requestPublicId: '', missionPublicId: '', initialMessage: '' });
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [attaching, setAttaching] = useState(false);
   const [editDraft, setEditDraft] = useState('');
   const [editBusy, setEditBusy] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ConversationMessage | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteCountdown, setDeleteCountdown] = useState(3);
   const messagesEnd = useRef<HTMLDivElement>(null);
   const draftRef = useRef<HTMLTextAreaElement>(null);
+
+  // Compte à rebours de 3 s avant suppression effective d'un message.
+  useEffect(() => {
+    if (!deleteTarget) {
+      setDeleteCountdown(3);
+      return;
+    }
+    setDeleteCountdown(3);
+    const interval = window.setInterval(() => {
+      setDeleteCountdown((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(interval);
+          // Déclenchement automatique après le compte à rebours.
+          void confirmDelete();
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deleteTarget]);
 
   const loadConversations = useCallback(async () => {
     try {
@@ -129,6 +156,14 @@ export function ClientMessagesPage() {
     [conversations, selected],
   );
 
+  const filteredConversations = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    if (!needle) return conversations;
+    return conversations.filter((c) =>
+      [c.subject, c.requestPublicId ?? '', c.missionPublicId ?? '', c.lastMessage ?? ''].some((v) => v.toLowerCase().includes(needle)),
+    );
+  }, [conversations, search]);
+
   const unreadOf = (conv: ConversationItem) => Math.max(0, (conv.messageCount ?? 0) - (seen[conv.publicId] ?? 0));
 
   const send = async (event: React.FormEvent) => {
@@ -172,7 +207,7 @@ export function ClientMessagesPage() {
       setInfo('Message modifié.');
       await loadThread(active.publicId);
     } catch (err) {
-      setError(errorMessage(err, 'Modification impossible (délai de 10 minutes dépassé).'));
+      setError(errorMessage(err, 'Modification impossible (délai de 15 minutes dépassé).'));
     } finally {
       setEditBusy(false);
     }
@@ -194,6 +229,26 @@ export function ClientMessagesPage() {
       setError(errorMessage(err, 'Suppression impossible.'));
     } finally {
       setDeleteBusy(false);
+    }
+  };
+
+  const attachDocument = async (fileList: FileList | null) => {
+    if (!active?.requestPublicId || !fileList || fileList.length === 0) return;
+    setAttaching(true);
+    setError('');
+    setInfo('');
+    try {
+      const uploaded = await requestsApi.uploadAttachment(active.requestPublicId, fileList[0]);
+      await supportApi.postMessage(active.publicId, {
+        body: `Document joint au dossier : ${uploaded.originalName} (pièce ${uploaded.filePublicId}).`,
+      });
+      setInfo('Document joint au dossier et signalé dans la conversation.');
+      await loadThread(active.publicId);
+      await loadConversations();
+    } catch (err) {
+      setError(errorMessage(err, 'Envoi du document impossible.'));
+    } finally {
+      setAttaching(false);
     }
   };
 
@@ -233,7 +288,7 @@ export function ClientMessagesPage() {
   return (
     <>
       <CPageHead
-        eyebrow="Échanges"
+        eyebrow={hideEyebrow ? undefined : 'Échanges'}
         title="Messages"
         subtitle="Échangez directement avec l'agent chargé de votre dossier. Chaque message est horodaté et conservé."
         actions={<button type="button" className="cp-btn cp-btn--primary" onClick={() => setCreating(true)}><Plus size={16} /> Nouvelle conversation</button>}
@@ -248,10 +303,17 @@ export function ClientMessagesPage() {
             <strong style={{ fontSize: 13.4 }}>Conversations</strong>
             <span className="cp-hint">{conversations.length}</span>
           </div>
+          <input
+            className="cp-input"
+            style={{ marginBottom: 8 }}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Rechercher une conversation…"
+          />
           <div className="cp-chat__list">
-            {conversations.length === 0 ? (
+            {filteredConversations.length === 0 ? (
               <CEmpty icon={MessageSquare}>Aucune conversation pour le moment.</CEmpty>
-            ) : conversations.map((c) => {
+            ) : filteredConversations.map((c) => {
               const unread = unreadOf(c);
               return (
                 <button
@@ -262,8 +324,11 @@ export function ClientMessagesPage() {
                 >
                   <strong>{c.subject}{unread > 0 ? <span className="cp-nav__count" style={{ marginLeft: 6 }}>{unread}</span> : null}</strong>
                   <small>
-                    {c.requestPublicId ? `Demande ${c.requestPublicId}` : c.missionPublicId ? `Mission ${c.missionPublicId}` : 'Conversation'}
-                    {' · '}{c.messageCount} message(s)
+                    {c.lastMessage ? `${c.lastMessage.slice(0, 60)}${c.lastMessage.length > 60 ? '…' : ''}` : (c.requestPublicId ? `Demande ${c.requestPublicId}` : c.missionPublicId ? `Mission ${c.missionPublicId}` : 'Conversation')}
+                  </small>
+                  <small style={{ opacity: 0.7 }}>
+                    {c.lastMessageAt ? new Date(c.lastMessageAt).toLocaleString('fr-FR') : ''}
+                    {c.lastMessageAt ? ' · ' : ''}{c.messageCount} message(s)
                   </small>
                 </button>
               );
@@ -280,8 +345,8 @@ export function ClientMessagesPage() {
                 <div>
                   <h2>{active.subject}</h2>
                   <p>
-                    {active.requestPublicId ? `Demande ${active.requestPublicId} · ` : ''}
-                    {active.missionPublicId ? `Mission ${active.missionPublicId} · ` : ''}
+                    {active.requestPublicId ? <>Demande <Link to={`/demandes/${active.requestPublicId}`}>{active.requestPublicId}</Link> · </> : null}
+                    {active.missionPublicId ? <>Mission <Link to={`/missions/${active.missionPublicId}`}>{active.missionPublicId}</Link> · </> : null}
                     ouverte le {formatDateTime(active.createdAt)}
                   </p>
                 </div>
@@ -296,18 +361,34 @@ export function ClientMessagesPage() {
                 {!threadLoading && messages.length === 0 ? <CEmpty icon={MessageSquare}>Aucun message. Écrivez le premier.</CEmpty> : null}
                 {messages.map((m) => {
                   const mine = m.senderPublicId === user?.publicId;
-                  const editable = mine && Boolean(Number(m.isEditable ?? 0));
+                  const deleted = Boolean(m.deletedAt || m.deleted);
+                  const editable = mine && !deleted && Boolean(Number(m.isEditable ?? 0));
                   const editing = editingId === m.id;
+                  // Nom réel de l'interlocuteur (vendeur, agent ou prestataire) :
+                  // aucun libellé générique ne remplace l'identité de l'expéditeur.
+                  const authorName = mine
+                    ? 'Vous'
+                    : m.senderBusinessName?.trim()
+                      || `${m.senderFirstName ?? ''} ${m.senderLastName ?? ''}`.trim()
+                      || 'Interlocuteur';
+                  const authorInitials = mine
+                    ? 'Vous'
+                    : authorName
+                        .split(/\s+/)
+                        .filter(Boolean)
+                        .slice(0, 2)
+                        .map((part) => part[0])
+                        .join('')
+                        .toUpperCase();
                   return (
                     <article key={m.id} className={`cp-msg${mine ? ' is-mine' : ''}${editing ? ' is-editing' : ''}`}>
                       <div className="cp-msg__avatar" aria-hidden="true">
-                        {mine ? 'Vous' : 'AB'}
+                        {authorInitials}
                       </div>
                       <div className="cp-msg__content">
                         <div className="cp-msg__meta">
-                          <strong>{mine ? 'Vous' : 'Agent ALL BUSINESS'}</strong>
+                          <strong>{authorName}</strong>
                           <span>{formatDateTime(m.createdAt)}</span>
-                          {m.editedAt ? <span className="cp-msg__edited">· modifié</span> : null}
                         </div>
                         {editing ? (
                           <div className="cp-msg__edit">
@@ -329,10 +410,29 @@ export function ClientMessagesPage() {
                               </button>
                             </div>
                           </div>
+                        ) : deleted ? (
+                          <p className="cp-msg__body" style={{ fontStyle: 'italic', opacity: 0.75 }}>Message supprimé</p>
                         ) : (
-                          <p className="cp-msg__body">{m.body}</p>
+                          <>
+                            {m.kind === 'poll' && m.poll ? (
+                              <MessagePollCard
+                                conversationPublicId={active.publicId}
+                                poll={m.poll}
+                                onVoted={() => void loadThread(active.publicId)}
+                              />
+                            ) : (
+                              <>
+                                <p className="cp-msg__body">{m.body}</p>
+                                <MessageAttachments
+                                  conversationPublicId={active.publicId}
+                                  attachments={m.attachments}
+                                />
+                              </>
+                            )}
+                          </>
                         )}
-                        {mine && !editing ? (
+                        {m.editedAt && !deleted ? <span className="cp-msg__edited">Message modifié</span> : null}
+                        {mine && !editing && !deleted ? (
                           <div className="cp-msg__actions">
                             {editable ? (
                               <button type="button" className="cp-msg__action" onClick={() => startEdit(m)} title="Modifier ce message" aria-label="Modifier ce message">
@@ -345,7 +445,7 @@ export function ClientMessagesPage() {
                           </div>
                         ) : null}
                         {mine && editable && !editing ? (
-                          <span className="cp-msg__hint">Modifiable pendant 10 minutes</span>
+                          <span className="cp-msg__hint">Modifiable pendant 15 minutes</span>
                         ) : null}
                       </div>
                     </article>
@@ -393,8 +493,14 @@ export function ClientMessagesPage() {
                   />
                 </div>
                 <div className="cp-chat__compose-row">
-                  <span className="cp-hint">Ctrl + Entrée pour envoyer · 10 minutes pour modifier un message.</span>
+                  <span className="cp-hint">Ctrl + Entrée pour envoyer · 15 minutes pour modifier un message.</span>
                   <div className="cp-row" style={{ gap: 8 }}>
+                    {active?.requestPublicId ? (
+                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, cursor: attaching ? 'wait' : 'pointer', color: 'var(--cl-muted)' }}>
+                        <input type="file" hidden disabled={attaching} accept="image/png,image/jpeg,image/webp,application/pdf" onChange={(e) => void attachDocument(e.target.files)} />
+                        📎 {attaching ? 'Envoi…' : 'Joindre'}
+                      </label>
+                    ) : null}
                     <span className="cp-hint">{draft.length}/5000</span>
                     <button type="submit" className="cp-btn cp-btn--primary" disabled={sending || !draft.trim()}>
                       <Send size={15} /> {sending ? 'Envoi…' : 'Envoyer'}
@@ -415,7 +521,7 @@ export function ClientMessagesPage() {
         footer={<>
           <button type="button" className="cp-btn cp-btn--secondary" onClick={() => setDeleteTarget(null)} disabled={deleteBusy}>Annuler</button>
           <button type="button" className="cp-btn cp-btn--danger" onClick={() => void confirmDelete()} disabled={deleteBusy}>
-            <Trash2 size={14} /> {deleteBusy ? 'Suppression…' : 'Supprimer'}
+            <Trash2 size={14} /> {deleteBusy ? 'Suppression…' : `Supprimer (${deleteCountdown})`}
           </button>
         </>}
       >

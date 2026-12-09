@@ -1,0 +1,13 @@
+/* Paramètres métier — libellés utiles, valeurs lisibles, responsive. */
+.settings-item__label { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.settings-item__label strong { color: var(--c-text); font-size: 0.93rem; }
+.settings-item__label em { font-style: normal; font-size: 0.78rem; color: var(--c-text-muted); }
+.settings-item__value { display: flex; align-items: center; justify-content: flex-end; gap: 10px; text-align: right; min-width: 0; }
+.settings-item__value > span { color: var(--c-text); font-size: 0.88rem; overflow-wrap: anywhere; }
+.settings-item__value .btn { flex: none; }
+
+@media (max-width: 640px) {
+  .settings-list li { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .settings-item__value { width: 100%; justify-content: space-between; text-align: left; }
+  .settings-item__value > span { flex: 1; }
+}

@@ -102,7 +102,7 @@ export function PublicSupportPage() {
       <footer className="public-footer">
         <div className="public-footer__bottom" style={{ maxWidth: 'none' }}>
           {/* Liens retirés  la demande (27/10) : seul le copyright reste. */}
-          <span> {new Date().getFullYear()} ALL BUSINESS</span>
+          <span> {new Date().getFullYear()} <span className="ab-brand-inline">ALL <b>BUSINESS</b></span></span>
         </div>
         <div className="public-doc__signature">ALL BUSINESS  quipe technique</div>
       </footer>

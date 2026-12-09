@@ -18,7 +18,11 @@ INSERT IGNORE INTO settings (`key`, value, value_type, description) VALUES
 ('kyc.provider_documents', '["identity_document","photo","professional_info"]', 'json', 'Pièces exigées prestataire'),
 ('kyc.company_documents', '["identity_document","rccm","niu","company_proof"]', 'json', 'Pièces exigées entreprise'),
 ('receipt.footer', 'Ce reçu est généré électroniquement par ALL BUSINESS.', 'string', 'Mention figurant sur les reçus'),
-('provider.eligibility.require_kyc', 'true', 'boolean', 'KYC validé requis avant affectation (règle R1)');
+('provider.eligibility.require_kyc', 'true', 'boolean', 'KYC validé requis avant affectation (règle R1)'),
+('ads.pricing', '[{"days":1,"amountFcfa":2000,"label":"1 jour"},{"days":7,"amountFcfa":10000,"label":"1 semaine"},{"days":14,"amountFcfa":18000,"label":"2 semaines"},{"days":30,"amountFcfa":30000,"label":"1 mois"}]', 'json', 'Tarifs et durées de diffusion des publicités'),
+('mtn_money_number', '', 'string', 'Numéro officiel MTN Money d ALL BUSINESS utilisé pour les paiements clients'),
+('airtel_money_number', '', 'string', 'Numéro officiel Airtel Money d ALL BUSINESS utilisé pour les paiements clients'),
+('payment_instructions', 'Envoyez le montant à l''un des numéros officiels ALL BUSINESS (MTN Money ou Airtel Money), puis transmettez la preuve de paiement avec sa référence.', 'string', 'Instructions de paiement communiquées au client');
 
 -- Comptes de trésorerie réellement utilisés (§12.2)
 INSERT IGNORE INTO financial_accounts (code, name, kind, currency, opening_balance, opening_date) VALUES

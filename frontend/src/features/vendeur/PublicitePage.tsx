@@ -4,6 +4,7 @@
 // → reçu téléchargeable → validation de l'administrateur principal → publication
 // automatique avec date de fin → expiration automatique → statistiques.
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ApiError } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import {
@@ -15,6 +16,7 @@ import {
   type AdStats,
   type AdStatus,
   type AdType,
+  type AdPricingOption,
 } from '../../api/endpoints';
 import { formatFcfa } from '../../common/format';
 import { Alert, Badge, Button, Modal, PageHeader, Spinner, Empty } from '../../components/ui';
@@ -28,10 +30,11 @@ const STATUS_META: Record<AdStatus, { label: string; kind: 'active' | 'warning' 
   expired: { label: 'Expirée', kind: 'neutral' },
 };
 
-const DURATIONS = [
-  { days: 1 as const, amount: 2000, label: '1 jour' },
-  { days: 7 as const, amount: 10000, label: '7 jours' },
-  { days: 30 as const, amount: 30000, label: '30 jours' },
+/* Grille par défaut ; l'administrateur peut la modifier (voir adsApi.pricing). */
+const DEFAULT_PRICING: AdPricingOption[] = [
+  { days: 1, amountFcfa: 2000, label: '1 jour' },
+  { days: 7, amountFcfa: 10000, label: '7 jours' },
+  { days: 30, amountFcfa: 30000, label: '30 jours' },
 ];
 
 const EMPTY_FORM = { title: '', message: '', sector: '' };
@@ -53,7 +56,8 @@ export function PublicitePage() {
   // Formulaire de dépôt
   const [form, setForm] = useState(EMPTY_FORM);
   const [adType, setAdType] = useState<AdType>('banner');
-  const [days, setDays] = useState<1 | 7 | 30>(7);
+  const [days, setDays] = useState<number>(7);
+  const [pricing, setPricing] = useState<AdPricingOption[]>(DEFAULT_PRICING);
   const [sectors, setSectors] = useState<{ id: number; name: string }[]>([]);
   const [formErr, setFormErr] = useState('');
 
@@ -81,6 +85,18 @@ export function PublicitePage() {
     try {
       const jobs: Promise<void>[] = [];
       jobs.push(adsApi.published().then(setPublished).catch(() => undefined));
+      jobs.push(
+        adsApi.pricing()
+          .then((res) => {
+            if (res.options?.length) {
+              setPricing(res.options);
+              setDays((current) =>
+                res.options.some((o) => o.days === current) ? current : res.options[0].days,
+              );
+            }
+          })
+          .catch(() => undefined),
+      );
       if (canManage) jobs.push(adsApi.mine().then(setMine).catch(() => undefined));
       if (isReviewer) {
         jobs.push(adsApi.all().then(setAll).catch(() => undefined));
@@ -162,7 +178,7 @@ export function PublicitePage() {
         durationDays: days,
       });
       setForm(EMPTY_FORM);
-      setInfo(`Demande déposée — montant à payer : ${formatFcfa(DURATIONS.find((d) => d.days === days)!.amount)}. Effectuez ensuite le paiement Mobile Money.`);
+      setInfo(`Demande déposée — montant à payer : ${formatFcfa(pricing.find((d) => d.days === days)?.amountFcfa ?? 0)}. Effectuez ensuite le paiement Mobile Money.`);
       await load();
     } catch (err) {
       setFormErr(err instanceof ApiError ? err.message : 'Dépôt impossible — réessayez.');
@@ -228,7 +244,7 @@ export function PublicitePage() {
     } finally { setBusy(false); }
   };
 
-  const price = DURATIONS.find((d) => d.days === days)!.amount;
+  const price = pricing.find((d) => d.days === days)?.amountFcfa ?? 0;
 
   /* ---------- Rendu ---------- */
   const banner = (
@@ -290,7 +306,9 @@ export function PublicitePage() {
       <PageHeader
         title="Espace promotion"
         subtitle="Faites-vous voir : déposez une publicité, payez en Mobile Money, obtenez votre reçu, et l'administrateur principal la publie à la vitrine. Les affichages expirent automatiquement."
-      />
+      >
+        <Link className="btn btn--secondary" to="/espace-promotion">Espace Promotion & recherche visuelle</Link>
+      </PageHeader>
       {loadErr ? <Alert kind="error">{loadErr}</Alert> : null}
       {info && !paidResult ? <Alert kind="info">{info}</Alert> : null}
 
@@ -411,11 +429,11 @@ export function PublicitePage() {
           </div>
           <fieldset className="ads-durations">
             <legend>Durée d'affichage</legend>
-            {DURATIONS.map((d) => (
+            {pricing.map((d) => (
               <label key={d.days} className={`ads-duration ${days === d.days ? 'is-selected' : ''}`}>
                 <input type="radio" name="ad-duration" checked={days === d.days} onChange={() => setDays(d.days)} />
                 <strong>{d.label}</strong>
-                <span>{Intl.NumberFormat('fr-FR').format(d.amount)} FCFA</span>
+                <span>{Intl.NumberFormat('fr-FR').format(d.amountFcfa)} FCFA</span>
               </label>
             ))}
           </fieldset>

@@ -5,6 +5,11 @@ import { hashPassword, verifyPassword } from '../../common/utils/security.js';
 import { randomBytes } from 'node:crypto';
 import { ensureUnique } from '../../common/utils/reference-generator.js';
 import { consumeOtp, issueOtp } from '../auth/otp.service.js';
+import { publicId as makePublicId } from '../../common/utils/reference-generator.js';
+import { toCamel } from '../../common/utils/normalize.js';
+import { registerUploadedFile } from '../kyc/kyc.service.js';
+import { sendMail } from '../../common/utils/mailer.js';
+import { getSetting } from '../../common/utils/settings.js';
 
 export interface Actor {
   id: number;
@@ -26,8 +31,10 @@ interface UserRow {
   zone: string | null;
   avatar_url: string | null;
   profile_details: unknown;
+  fonction: string | null;
   status: string;
   created_at: Date;
+  last_login?: Date | null;
   role_codes: string | null;
 }
 
@@ -55,7 +62,7 @@ function ageFromBirthDate(value: string | null): number | null {
 
 export async function listUsers(
   actor: Actor,
-  filters: { role?: string; status?: string; search?: string; scope?: 'internal' | 'all'; page: number; pageSize: number },
+  filters: { role?: string; status?: string; accountType?: string; search?: string; scope?: 'internal' | 'all'; page: number; pageSize: number },
 ) {
   const where: string[] = [];
   const params: unknown[] = [];
@@ -64,12 +71,27 @@ export async function listUsers(
     where.push('EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id AND r.code = ?)');
     params.push(filters.role);
   }
-  if (filters.status) {
+  if (filters.accountType) {
+    where.push('u.account_type = ?');
+    params.push(filters.accountType);
+  }
+  if (filters.status === 'inactive') {
+    // « Inactif » = compte qui n'est plus en capacité de se connecter (suspendu ou
+    // en attente de vérification). Les comptes supprimés restent exclus des listes.
+    where.push("u.status IN ('suspended', 'pending_verification')");
+  } else if (filters.status) {
     where.push('u.status = ?');
     params.push(filters.status);
   }
   if (filters.scope === 'internal') {
     where.push("u.account_type = 'internal'");
+  } else if (filters.scope === 'all') {
+    // « Utilisateurs inscrits » : comptes réellement inscrits, à l'exclusion
+    // des agents internes (et de l'administrateur principal).
+    where.push("u.account_type <> 'internal'");
+    where.push(
+      "NOT EXISTS (SELECT 1 FROM user_roles ur_admin JOIN roles r_admin ON r_admin.id = ur_admin.role_id WHERE ur_admin.user_id = u.id AND r_admin.code = 'admin')",
+    );
   }
   if (filters.search) {
     where.push(
@@ -77,6 +99,11 @@ export async function listUsers(
     );
     const like = `%${filters.search}%`;
     params.push(like, like, like, like, like, like);
+  }
+  // Un compte supprimé (statut « deleted ») n'apparaît plus dans les listes,
+  // sauf demande explicite d'un filtre sur ce statut.
+  if (!filters.status) {
+    where.push("u.status <> 'deleted'");
   }
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
 
@@ -86,8 +113,8 @@ export async function listUsers(
   );
   const items = await query<UserRow[]>(
     `SELECT u.id, u.public_id, u.account_type, u.first_name, u.last_name, u.business_name,
-            u.email, u.phone, u.address, u.city, u.zone, u.avatar_url, u.profile_details,
-            u.status, u.created_at,
+            u.email, u.phone, u.address, u.city, u.zone, u.avatar_url, u.profile_details, u.fonction,
+            u.status, u.created_at, u.last_login,
             GROUP_CONCAT(r.code ORDER BY r.code SEPARATOR ',') AS role_codes
      FROM users u
      LEFT JOIN user_roles ur ON ur.user_id = u.id
@@ -108,6 +135,7 @@ export async function listUsers(
         firstName: u.first_name,
         lastName: u.last_name,
         businessName: u.business_name,
+        fonction: u.fonction,
         email: u.email,
         phone: u.phone,
         identifier: u.email || u.phone,
@@ -121,6 +149,7 @@ export async function listUsers(
         status: u.status,
         roles: u.role_codes ? u.role_codes.split(',') : [],
         createdAt: u.created_at,
+        lastLogin: (u as UserRow & { last_login?: Date | null }).last_login ?? null,
       };
     }),
     total: Number(totalRow?.n ?? 0),
@@ -132,7 +161,7 @@ export async function listUsers(
 /** Création d'un compte interne (§4.13) — jamais auto-attribuable à l'acteur. */
 export async function createInternalUser(
   actor: Actor,
-  input: { email: string; phone?: string; firstName: string; lastName: string; password: string; roles: string[] },
+  input: { email: string; phone?: string; firstName: string; lastName: string; password?: string; roles: string[]; fonction?: string },
 ) {
   await assertRolesAreInternal(input.roles);
 
@@ -140,13 +169,16 @@ export async function createInternalUser(
   if (existing) throw AppError.conflict('Un compte existe déjà avec cet e-mail');
 
   const publicId = await ensureUnique('users', 'U');
-  const passwordHash = await hashPassword(input.password);
+  // Mot de passe PROVISOIRE : jamais un mot de passe permanent en clair. Il est
+  // généré par le serveur et doit être remplacé à la première connexion.
+  const provisionalPassword = (input.password && input.password.trim()) || generateDefaultPassword();
+  const passwordHash = await hashPassword(provisionalPassword);
 
   const id = await withTransaction(async (conn) => {
     const [res] = await conn.query(
-      `INSERT INTO users (public_id, account_type, first_name, last_name, email, phone, password_hash, status, phone_verified_at, email_verified_at)
-       VALUES (?, 'internal', ?, ?, ?, ?, ?, 'active', NOW(), NOW())`,
-      [publicId, input.firstName, input.lastName, input.email, input.phone ?? null, passwordHash],
+      `INSERT INTO users (public_id, account_type, fonction, first_name, last_name, email, phone, password_hash, status, must_change_password, phone_verified_at, email_verified_at)
+       VALUES (?, 'internal', ?, ?, ?, ?, ?, ?, 'active', 1, NOW(), NOW())`,
+      [publicId, input.fonction ?? null, input.firstName, input.lastName, input.email, input.phone ?? null, passwordHash],
     );
     const userId = (res as { insertId: number }).insertId;
     for (const roleCode of input.roles) {
@@ -158,16 +190,123 @@ export async function createInternalUser(
     return userId;
   });
 
+  // E-mail professionnel d'activation : identité, rôle, lien de connexion et
+  // mot de passe provisoire à changer immédiatement.
+  const roleRows = await query<{ label: string }[]>(
+    'SELECT label FROM roles WHERE code IN (?) ORDER BY label',
+    [input.roles],
+  );
+  const roleLabels = roleRows.map((r) => r.label).join(', ');
+  const loginUrl = (await getSetting('platform.login_url'))
+    || `${process.env.CORS_ORIGIN?.split(',')[0]?.trim() || 'http://localhost:5170'}/login`;
+  const mail = await sendMail({
+    to: input.email,
+    subject: 'Votre accès ALL BUSINESS — activation du compte',
+    text: [
+      `Bonjour ${input.firstName} ${input.lastName},`,
+      '',
+      'Un compte professionnel vient d’être créé pour vous sur ALL BUSINESS.',
+      `Rôle : ${roleLabels || input.roles.join(', ')}`,
+      `Lien de connexion : ${loginUrl}`,
+      `Identifiant : ${input.email}`,
+      `Mot de passe provisoire : ${provisionalPassword}`,
+      '',
+      'Ce mot de passe est provisoire et doit être remplacé à votre première connexion.',
+      'ALL BUSINESS ne transmet jamais de mot de passe permanent par e-mail.',
+      '',
+      'L’équipe ALL BUSINESS',
+    ].join('\n'),
+  });
+
   await audit({
     actorId: actor.id,
     actorLabel: actor.publicId,
     action: 'users.create_internal',
     entityType: 'user',
     entityId: publicId,
-    context: { roles: input.roles },
+    context: { roles: input.roles, fonction: input.fonction ?? null, emailStatus: mail.status },
   });
 
-  return { publicId, userId: id };
+  return {
+    publicId,
+    userId: id,
+    temporaryPassword: provisionalPassword,
+    emailStatus: mail.status,
+    emailChannel: mail.channel,
+  };
+}
+
+/**
+ * Transfert du rôle d'administrateur principal.
+ * Confirmation par le mot de passe de l'administrateur en exercice, transfert
+ * atomique, révocation immédiate des sessions de l'ancien titulaire et trace
+ * dans l'historique. La plateforme conserve toujours un administrateur actif.
+ */
+export async function transferAdmin(
+  actor: Actor,
+  userPublicId: string,
+  password: string,
+  reason?: string,
+) {
+  const current = await queryOne<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = ?', [actor.id]);
+  if (!current) throw AppError.notFound('Administrateur introuvable');
+  const passwordOk = await verifyPassword(password, current.password_hash);
+  if (!passwordOk) throw AppError.forbidden('Mot de passe administrateur incorrect');
+
+  const target = await queryOne<{ id: number; account_type: string; status: string; email: string | null }>(
+    'SELECT id, account_type, status, email FROM users WHERE public_id = ?',
+    [userPublicId],
+  );
+  if (!target) throw AppError.notFound('Utilisateur introuvable');
+  if (target.id === actor.id) throw AppError.badRequest('Vous êtes déjà administrateur principal');
+  if (target.account_type !== 'internal') {
+    throw AppError.validation('Seul un compte interne peut devenir administrateur principal');
+  }
+  if (target.status !== 'active') {
+    throw AppError.invalidTransition('Le compte nommé doit être actif');
+  }
+
+  await withTransaction(async (conn) => {
+    await conn.query(
+      "INSERT IGNORE INTO user_roles (user_id, role_id, granted_by) SELECT ?, id, ? FROM roles WHERE code = 'admin'",
+      [target.id, actor.id],
+    );
+    // L'ancien titulaire perd le rôle administrateur et toutes ses sessions.
+    await conn.query(
+      "DELETE ur FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ? AND r.code = 'admin'",
+      [actor.id],
+    );
+    await conn.query('UPDATE sessions SET revoked_at = NOW() WHERE user_id = ? AND revoked_at IS NULL', [actor.id]);
+
+    // Aucun transfert ne doit laisser la plateforme sans administrateur actif.
+    const [rows] = await conn.query(
+      `SELECT COUNT(DISTINCT ur.user_id) AS n FROM user_roles ur
+       JOIN roles r ON r.id = ur.role_id JOIN users u ON u.id = ur.user_id
+       WHERE r.code = 'admin' AND u.status = 'active'`,
+    );
+    const activeAdmins = Number((rows as { n: number }[])[0]?.n ?? 0);
+    if (activeAdmins < 1) {
+      throw AppError.conflict('Transfert refusé : la plateforme conserverait aucun administrateur actif');
+    }
+  });
+
+  const admins = await queryOne<{ n: number }>(
+    `SELECT COUNT(DISTINCT ur.user_id) AS n FROM user_roles ur
+     JOIN roles r ON r.id = ur.role_id JOIN users u ON u.id = ur.user_id
+     WHERE r.code = 'admin' AND u.status = 'active'`,
+  );
+  await audit({
+    actorId: actor.id,
+    actorLabel: actor.publicId,
+    action: 'users.admin_transferred',
+    entityType: 'user',
+    entityId: userPublicId,
+    reason: reason ?? null,
+    context: { from: actor.publicId, to: userPublicId, activeAdmins: Number(admins?.n ?? 0) },
+  });
+  await notifyUser(target.id, 'admin.transferred', 'Rôle administrateur principal',
+    'Vous êtes désormais administrateur principal ALL BUSINESS. Les accès de votre prédécesseur ont été retirés.');
+  return { publicId: userPublicId, transferred: true, activeAdmins: Number(admins?.n ?? 0) };
 }
 
 async function assertRolesAreInternal(roleCodes: string[]): Promise<void> {
@@ -238,8 +377,8 @@ export async function nominateAdmin(
   if (user.status !== 'active') {
     throw AppError.invalidTransition('Le compte doit être actif avant sa nomination comme administrateur');
   }
-  const already = await queryOne<{ id: number }>(
-    `SELECT ur.id FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+  const already = await queryOne<{ found: number }>(
+    `SELECT 1 AS found FROM user_roles ur JOIN roles r ON r.id = ur.role_id
      WHERE ur.user_id = ? AND r.code = 'admin'`,
     [user.id],
   );
@@ -290,7 +429,7 @@ export async function getUserDetails(actor: Actor, userPublicId: string) {
   void actor;
   const user = await queryOne<UserRow>(
     `SELECT u.id, u.public_id, u.account_type, u.first_name, u.last_name, u.business_name,
-            u.email, u.phone, u.address, u.city, u.zone, u.avatar_url, u.profile_details,
+            u.email, u.phone, u.address, u.city, u.zone, u.avatar_url, u.profile_details, u.fonction,
             u.status, u.created_at,
             GROUP_CONCAT(r.code ORDER BY r.code SEPARATOR ',') AS role_codes
      FROM users u LEFT JOIN user_roles ur ON ur.user_id = u.id
@@ -300,12 +439,19 @@ export async function getUserDetails(actor: Actor, userPublicId: string) {
   );
   if (!user) throw AppError.notFound('Utilisateur introuvable');
   const birthDate = birthDateFromDetails(user.profile_details);
+  const documents = await query(
+    `SELECT public_id, document_type, original_name, status, reason, created_at
+     FROM user_documents WHERE user_id = ? ORDER BY document_type`,
+    [user.id],
+  );
   return {
+    documents: toCamel(documents),
     publicId: user.public_id,
     accountType: user.account_type,
     firstName: user.first_name,
     lastName: user.last_name,
     businessName: user.business_name,
+    fonction: user.fonction,
     email: user.email,
     phone: user.phone,
     identifier: user.email || user.phone,
@@ -320,6 +466,20 @@ export async function getUserDetails(actor: Actor, userPublicId: string) {
     roles: user.role_codes ? user.role_codes.split(',') : [],
     createdAt: user.created_at,
   };
+}
+
+/** Justificatif d'un compte consulté par l'administrateur (vérification des pièces). */
+export async function getUserDocumentFile(userPublicId: string, documentPublicId: string) {
+  const row = await queryOne<{ storage_path: string; original_name: string; mime_type: string }>(
+    `SELECT f.storage_path, f.original_name, f.mime_type
+     FROM user_documents d
+     JOIN users u ON u.id = d.user_id
+     JOIN stored_files f ON f.id = d.file_id
+     WHERE d.public_id = ? AND u.public_id = ?`,
+    [documentPublicId, userPublicId],
+  );
+  if (!row) throw AppError.notFound('Justificatif introuvable');
+  return { path: row.storage_path, name: row.original_name, mime: row.mime_type };
 }
 
 /** Photo d'un compte consultée par l'administrateur (fichier privé, jamais public). */
@@ -361,8 +521,8 @@ export async function deleteUser(actor: Actor, userPublicId: string, password: s
   if (target.account_type !== 'internal') {
     throw AppError.validation('La suppression définitive est réservée aux comptes internes');
   }
-  const adminRole = await queryOne<{ id: number }>(
-    `SELECT ur.id FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+  const adminRole = await queryOne<{ found: number }>(
+    `SELECT 1 AS found FROM user_roles ur JOIN roles r ON r.id = ur.role_id
      WHERE ur.user_id = ? AND r.code = 'admin'`,
     [target.id],
   );
@@ -378,20 +538,13 @@ export async function deleteUser(actor: Actor, userPublicId: string, password: s
   }
 
   await withTransaction(async (conn) => {
-    // Historique opérationnel : les références non nullables passent à l'acteur.
-    await conn.query('UPDATE missions SET created_by = ? WHERE created_by = ?', [actor.id, target.id]);
-    await conn.query('UPDATE mission_orders SET created_by = ? WHERE created_by = ?', [actor.id, target.id]);
-    await conn.query('UPDATE mission_evidences SET created_by = ? WHERE created_by = ?', [actor.id, target.id]);
-    await conn.query('UPDATE request_assignments SET agent_id = ? WHERE agent_id = ?', [actor.id, target.id]);
-    await conn.query('UPDATE kyc_decisions SET decided_by = ? WHERE decided_by = ?', [actor.id, target.id]);
-    await conn.query('UPDATE reconciliations SET reconciled_by = ? WHERE reconciled_by = ?', [actor.id, target.id]);
-    await conn.query('UPDATE payouts SET prepared_by = ? WHERE prepared_by = ?', [actor.id, target.id]);
-    await conn.query('UPDATE refunds SET prepared_by = ? WHERE prepared_by = ?', [actor.id, target.id]);
-    await conn.query('UPDATE finance_transfers SET prepared_by = ? WHERE prepared_by = ?', [actor.id, target.id]);
-    await conn.query('UPDATE service_requests SET assigned_agent_id = NULL WHERE assigned_agent_id = ?', [target.id]);
-    await conn.query('UPDATE support_tickets SET assigned_to = NULL WHERE assigned_to = ?', [target.id]);
-    await conn.query('UPDATE settings SET updated_by = NULL WHERE updated_by = ?', [target.id]);
-    await conn.query('DELETE FROM users WHERE id = ?', [target.id]);
+    // Suppression logique définitive : le compte perd immédiatement ses accès,
+    // toutes ses sessions sont révoquées et ses rôles sont retirés. La ligne
+    // utilisateur est conservée (statut « deleted ») pour préserver l'intégrité
+    // référentielle de l'historique et éviter toute erreur serveur (500).
+    await conn.query("UPDATE users SET status = 'deleted' WHERE id = ?", [target.id]);
+    await conn.query('UPDATE sessions SET revoked_at = NOW() WHERE user_id = ? AND revoked_at IS NULL', [target.id]);
+    await conn.query('DELETE FROM user_roles WHERE user_id = ?', [target.id]);
   });
 
   await audit({
@@ -458,6 +611,39 @@ export async function updateStatus(
  * prénom, nom, raison sociale, téléphone et préférences (thème). Validation stricte
  * côté serveur, unicité du téléphone contrôlée, chaque modification journalisée.
  */
+/**
+ * Suppression de son propre compte par l'utilisateur (client particulier,
+ * entreprise ou vendeur) : confirmation par son mot de passe. Le compte passe
+ * au statut « deleted », ses sessions sont révoquées et ses rôles retirés.
+ */
+export async function deleteOwnAccount(actor: Actor, password: string) {
+  const user = await queryOne<{ id: number; account_type: string; password_hash: string }>(
+    'SELECT id, account_type, password_hash FROM users WHERE id = ?',
+    [actor.id],
+  );
+  if (!user) throw AppError.notFound('Utilisateur introuvable');
+  if (user.account_type === 'internal') {
+    throw AppError.forbidden('Les comptes internes ne peuvent pas être supprimés depuis ce formulaire');
+  }
+  const ok = await verifyPassword(password, user.password_hash);
+  if (!ok) throw AppError.forbidden('Mot de passe incorrect');
+
+  await withTransaction(async (conn) => {
+    await conn.query("UPDATE users SET status = 'deleted' WHERE id = ?", [user.id]);
+    await conn.query('UPDATE sessions SET revoked_at = NOW() WHERE user_id = ? AND revoked_at IS NULL', [user.id]);
+    await conn.query('DELETE FROM user_roles WHERE user_id = ?', [user.id]);
+  });
+
+  await audit({
+    actorId: actor.id,
+    actorLabel: actor.publicId,
+    action: 'users.self_deleted',
+    entityType: 'user',
+    entityId: actor.publicId,
+  });
+  return { deleted: true };
+}
+
 export async function updateOwnProfile(
   actor: Actor,
   input: {
@@ -465,7 +651,18 @@ export async function updateOwnProfile(
     lastName?: string;
     businessName?: string;
     phone?: string;
+    email?: string;
     theme?: 'light' | 'dark' | 'system';
+    address?: string;
+    city?: string;
+    zone?: string;
+    geolocation?: string;
+    accessibility?: {
+      largeText?: boolean;
+      highContrast?: boolean;
+      reduceMotion?: boolean;
+      underlineLinks?: boolean;
+    };
   },
 ) {
   const changes: string[] = [];
@@ -491,6 +688,81 @@ export async function updateOwnProfile(
     assignments.push('business_name = ?');
     params.push(input.businessName);
     changes.push('business_name');
+  }
+  if (input.email !== undefined) {
+    const email = input.email.trim().toLowerCase();
+    const current = await queryOne<{ email: string | null }>(
+      'SELECT email FROM users WHERE id = ?',
+      [actor.id],
+    );
+    // Une adresse inchangée ne doit pas faire perdre le statut « vérifiée ».
+    if ((current?.email ?? '').toLowerCase() !== email) {
+      const duplicate = await queryOne<{ id: number }>(
+        'SELECT id FROM users WHERE email = ? AND id <> ? LIMIT 1',
+        [email, actor.id],
+      );
+      if (duplicate) throw AppError.conflict('Cette adresse e-mail est déjà utilisée par un autre compte');
+      assignments.push('email = ?', 'email_verified_at = NULL');
+      params.push(email);
+      changes.push('email');
+    }
+  }
+  if (input.address !== undefined) {
+    assignments.push('address = ?');
+    params.push(input.address);
+    changes.push('address');
+  }
+  if (input.city !== undefined) {
+    assignments.push('city = ?');
+    params.push(input.city);
+    changes.push('city');
+  }
+  if (input.zone !== undefined) {
+    assignments.push('zone = ?');
+    params.push(input.zone);
+    changes.push('zone');
+  }
+  if (input.geolocation !== undefined) {
+    // Localisation de l'adresse (lien Google Maps) : conservée dans le détail
+    // du profil pour ne pas modifier le schéma des utilisateurs.
+    const current = await queryOne<{ profile_details: unknown }>(
+      'SELECT profile_details FROM users WHERE id = ?',
+      [actor.id],
+    );
+    let details: Record<string, unknown> = {};
+    if (current?.profile_details) {
+      try {
+        details = typeof current.profile_details === 'string'
+          ? (JSON.parse(current.profile_details) as Record<string, unknown>)
+          : (current.profile_details as Record<string, unknown>);
+      } catch {
+        details = {};
+      }
+    }
+    const geolocation = input.geolocation.trim();
+    assignments.push('profile_details = ?');
+    params.push(JSON.stringify({ ...details, ...(geolocation ? { geolocation } : {}), ...(geolocation ? {} : { geolocation: null }) }));
+    changes.push('geolocation');
+  }
+  if (input.accessibility !== undefined) {
+    // Préférences d'accessibilité enregistrées dans le détail du profil.
+    const current = await queryOne<{ profile_details: unknown }>(
+      'SELECT profile_details FROM users WHERE id = ?',
+      [actor.id],
+    );
+    let details: Record<string, unknown> = {};
+    if (current?.profile_details) {
+      try {
+        details = typeof current.profile_details === 'string'
+          ? (JSON.parse(current.profile_details) as Record<string, unknown>)
+          : (current.profile_details as Record<string, unknown>);
+      } catch {
+        details = {};
+      }
+    }
+    assignments.push('profile_details = ?');
+    params.push(JSON.stringify({ ...details, accessibility: input.accessibility }));
+    changes.push('accessibility');
   }
   if (input.phone !== undefined) {
     // Normalisation : espaces/tirets retirés, format international conservé.
@@ -651,6 +923,83 @@ export async function removeAvatar(actor: Actor) {
 }
 
 /**
+ * Justificatifs du titulaire (pièce d'identité, justificatif de domicile).
+ * Le fichier reste dans le stockage privé : seule sa fiche est exposée.
+ */
+export async function listOwnDocuments(actor: Actor) {
+  const rows = await query(
+    `SELECT public_id, document_type, original_name, status, reason, created_at, updated_at
+     FROM user_documents WHERE user_id = ? ORDER BY document_type`,
+    [actor.id],
+  );
+  return toCamel(rows);
+}
+
+/** Dépose (ou remplace) un justificatif du titulaire. */
+export async function addOwnDocument(
+  actor: Actor,
+  documentType:
+    | 'identity_document'
+    | 'identity_document_recto'
+    | 'identity_document_verso'
+    | 'proof_of_address',
+  file: { originalname: string; filename: string; mimetype: string; size: number },
+) {
+  // « other » : destination autorisée par l'énumération existante de stored_files.
+  const filePublicId = await registerUploadedFile(actor.id, 'other', file);
+  const documentPublicId = makePublicId('UD');
+  await withTransaction(async (conn) => {
+    // Un seul justificatif actif par type : le dépôt remplace l'ancien.
+    await conn.query('DELETE FROM user_documents WHERE user_id = ? AND document_type = ?', [actor.id, documentType]);
+    await conn.query(
+      `INSERT INTO user_documents (public_id, user_id, document_type, file_id, original_name, status)
+       SELECT ?, ?, ?, id, ?, 'pending' FROM stored_files WHERE public_id = ?`,
+      [documentPublicId, actor.id, documentType, file.originalname.slice(0, 255), filePublicId],
+    );
+  });
+  await audit({
+    actorId: actor.id,
+    actorLabel: actor.publicId,
+    action: 'user.document_uploaded',
+    entityType: 'user',
+    entityId: actor.publicId,
+    context: { documentType },
+  });
+  return { publicId: documentPublicId, documentType, status: 'pending' };
+}
+
+/** Retire un justificatif du titulaire (le document redevient à déposer). */
+export async function removeOwnDocument(actor: Actor, documentPublicId: string) {
+  const existing = await queryOne<{ id: number }>(
+    'SELECT id FROM user_documents WHERE public_id = ? AND user_id = ?',
+    [documentPublicId, actor.id],
+  );
+  if (!existing) throw AppError.notFound('Justificatif introuvable');
+  await execute(null, 'DELETE FROM user_documents WHERE id = ?', [existing.id]);
+  await audit({
+    actorId: actor.id,
+    actorLabel: actor.publicId,
+    action: 'user.document_removed',
+    entityType: 'user',
+    entityId: actor.publicId,
+    context: { documentPublicId },
+  });
+  return { removed: true };
+}
+
+/** Fichier privé d'un justificatif, réservé à son titulaire. */
+export async function getOwnDocumentFile(actor: Actor, documentPublicId: string) {
+  const row = await queryOne<{ storage_path: string; original_name: string; mime_type: string }>(
+    `SELECT f.storage_path, f.original_name, f.mime_type
+     FROM user_documents d JOIN stored_files f ON f.id = d.file_id
+     WHERE d.public_id = ? AND d.user_id = ?`,
+    [documentPublicId, actor.id],
+  );
+  if (!row) throw AppError.notFound('Justificatif introuvable');
+  return { path: row.storage_path, name: row.original_name, mime: row.mime_type };
+}
+
+/**
  * Réinitialisation du mot de passe par l'administrateur principal.
  * Attribue un mot de passe par défaut (généré si non fourni) et révoque les sessions.
  */
@@ -668,7 +1017,7 @@ export async function resetUserPassword(
   const password = (newPassword && newPassword.trim()) || generateDefaultPassword();
 
   await withTransaction(async (conn) => {
-    await conn.query('UPDATE users SET password_hash = ? WHERE id = ?', [
+    await conn.query('UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?', [
       await hashPassword(password),
       user.id,
     ]);

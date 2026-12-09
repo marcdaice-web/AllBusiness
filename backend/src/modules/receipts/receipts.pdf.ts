@@ -1,6 +1,8 @@
 // Rendu PDF réel d'un reçu (§11) — pdfkit, police intégrée Helvetica, format A4.
 // Le contenu rendu est le JSON émis au moment de la transaction (traçabilité totale).
 import PDFDocument from 'pdfkit';
+import QRCode from 'qrcode';
+import { env } from '../../config/env.js';
 import type { ReceiptRow } from './receipts.service.js';
 
 const TYPE_LABELS: Record<string, string> = {
@@ -54,7 +56,7 @@ const FIELD_UNITS: Record<string, 'money' | 'raw'> = {
 function formatValue(field: string, value: unknown): string {
   if (value === null || value === undefined || value === '') return '—';
   if (FIELD_UNITS[field] === 'money' && typeof value === 'number') {
-    return `${new Intl.NumberFormat('fr-FR').format(value)} ${'XAF'}`;
+    return `${new Intl.NumberFormat('fr-FR').format(value)} FCFA`;
   }
   return String(value);
 }
@@ -88,13 +90,18 @@ export async function renderReceiptPdf(receipt: ReceiptRow): Promise<Buffer> {
   doc.moveDown();
 
   // Bandeau de statut.
-  const isCancelled = receipt.status !== 'issued';
+  const isModel = Boolean(receipt.is_model);
+  const isCancelled = !isModel && receipt.status !== 'issued';
   doc
     .font('Helvetica-Bold')
     .rect(0, doc.y - 10, doc.page.width, 26)
-    .fill(isCancelled ? '#b91c1c' : '#15803d');
+    .fill(isModel ? '#1e40af' : isCancelled ? '#b91c1c' : '#15803d');
   doc.fillColor('#ffffff').fontSize(11).text(
-    isCancelled ? `  REÇU ANNULÉ / REMPLACÉ — statut : ${receipt.status}` : '  REÇU ÉMIS',
+    isModel
+      ? '  MODÈLE DE REÇU — document de démonstration, sans valeur comptable'
+      : isCancelled
+        ? `  REÇU ANNULÉ / REMPLACÉ — statut : ${receipt.status}`
+        : '  REÇU ÉMIS',
     { baseline: 'middle' },
   );
   doc.moveDown(1.5);
@@ -103,10 +110,31 @@ export async function renderReceiptPdf(receipt: ReceiptRow): Promise<Buffer> {
   doc.fillColor('#1a1a1a').font('Helvetica-Bold').fontSize(12).text(TYPE_LABELS[receipt.type] ?? receipt.type);
   doc.moveDown(0.4);
 
+  const paymentStatusLabel = (value?: string | null): string => {
+    const labels: Record<string, string> = {
+      issued: 'Payé',
+      confirmed: 'Payé',
+      reconciled: 'Payé',
+      pending: 'En attente',
+      initiated: 'En attente',
+      cancelled: 'Échoué',
+      replaced: 'Échoué',
+      failed: 'Échoué',
+      refunded: 'Remboursé',
+    };
+    return value ? labels[value] ?? value : 'Payé';
+  };
+
   const meta: [string, string][] = [
-    ['Référence', receipt.reference],
-    ['Type', `${receipt.type} — ${TYPE_LABELS[receipt.type] ?? receipt.type}`],
-    ['Date d émission', fmtDate(receipt.issued_at)],
+    ['Référence du reçu', receipt.reference],
+    ['Référence de mission', receipt.mission_public_id ?? '—'],
+    ['Référence de la demande', receipt.request_reference ?? '—'],
+    ['Client', receipt.client_name ?? '—'],
+    ['Prestataire', receipt.provider_name ?? '—'],
+    ['Montant payé', `${new Intl.NumberFormat('fr-FR').format(Number(receipt.payment_amount ?? receipt.provider_net ?? 0))} FCFA`],
+    ['Date', fmtDate(receipt.issued_at)],
+    ['Statut du paiement', paymentStatusLabel(receipt.payment_status ?? receipt.status)],
+    ['Type de document', `${receipt.type} — ${TYPE_LABELS[receipt.type] ?? receipt.type}`],
     ['Émis par', receipt.issued_by],
   ];
   if (isCancelled) {
@@ -144,6 +172,28 @@ export async function renderReceiptPdf(receipt: ReceiptRow): Promise<Buffer> {
     doc.font('Helvetica-Bold').fillColor('#1a1a1a')
       .text(formatValue(key, value), valueX, y, { width: doc.page.width - doc.page.margins.right - valueX });
     doc.x = colX;
+  }
+
+  // QR code de vérification : mène directement à la page publique d'authentification.
+  try {
+    const verifyUrl = `${env.PUBLIC_APP_URL.replace(/\/$/, '')}/verification-recu?reference=${encodeURIComponent(receipt.reference)}`;
+    const qr = await QRCode.toBuffer(verifyUrl, { margin: 1, width: 120, errorCorrectionLevel: 'M' });
+    const qrSize = 108;
+    const qrX = doc.page.width - doc.page.margins.right - qrSize;
+    const qrY = Math.min(doc.y + 8, doc.page.height - doc.page.margins.bottom - qrSize - 54);
+    doc.image(qr, qrX, qrY, { width: qrSize, height: qrSize });
+    doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#1a1a1a')
+      .text('VÉRIFICATION AUTHENTIQUE', doc.page.margins.left, qrY + 8, {
+        width: doc.page.width - doc.page.margins.left - doc.page.margins.right - qrSize - 18,
+      });
+    doc.font('Helvetica').fontSize(8).fillColor('#555555')
+      .text(`Scannez ce QR code ou consultez la page de vérification avec la référence ${receipt.reference}.`, doc.page.margins.left, qrY + 22, {
+        width: doc.page.width - doc.page.margins.left - doc.page.margins.right - qrSize - 18,
+      });
+    doc.y = qrY + qrSize + 6;
+    doc.x = doc.page.margins.left;
+  } catch {
+    // Si la génération du QR échoue, le PDF reste produit avec la référence texte.
   }
 
   // Pied de page.

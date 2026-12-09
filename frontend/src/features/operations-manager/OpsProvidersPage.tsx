@@ -2,6 +2,7 @@
 // Indicateurs réels, annuaire filtrable (secteur, sous-secteur, localisation,
 // disponibilité), profils, comparaison, attribution effective et historique.
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useAutoDismiss } from '../../common/hooks/useAutoDismiss';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
@@ -34,7 +35,7 @@ import {
   type ProviderRow,
   type RequestItem,
 } from '../../api/endpoints';
-import { formatDate, formatDateTime, formatFcfa, statusLabel } from '../../common/format';
+import { dateRangeError, formatDate, formatDateTime, formatFcfa, statusLabel, todayInputDate } from '../../common/format';
 import { AgentEmpty, AgentPageHead, AgentSpinner, StatusPill } from '../agent-centre-appel/agent-ui';
 
 type Tab = 'disponibles' | 'occupes' | 'attribuer' | 'affectations';
@@ -73,7 +74,9 @@ export function OpsProvidersPage() {
   const [catalog, setCatalog] = useState<CatalogNode[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  useAutoDismiss(error, setError);
   const [notice, setNotice] = useState('');
+  useAutoDismiss(notice, setNotice);
 
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
@@ -94,6 +97,9 @@ export function OpsProvidersPage() {
   const [form, setForm] = useState({ amount: 0, startDate: '', endDate: '', commissionRatePct: 5, depositPct: 30 });
   const [busy, setBusy] = useState(false);
   const [historySearch, setHistorySearch] = useState('');
+  // Nouvelle mission : le début doit être futur et la fin strictement après.
+  const missionDateError = dateRangeError(form.startDate, form.endDate, { label: 'mission' });
+  const today = todayInputDate();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -117,6 +123,12 @@ export function OpsProvidersPage() {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  // Entrée directe depuis la validation d'un dossier : « Demandes à attribuer ».
+  useEffect(() => {
+    const requested = params.get('tab');
+    if (requested === 'attribuer') setTab('attribuer');
+  }, [params]);
 
   const missionsByProvider = useMemo(() => {
     const map = new Map<string, MissionDetail[]>();
@@ -297,6 +309,10 @@ export function OpsProvidersPage() {
     if (!assignRequest || !providerChoice) return;
     if (!Number.isInteger(form.amount) || form.amount <= 0) {
       setError('Le montant de la mission doit être un entier FCFA positif.');
+      return;
+    }
+    if (missionDateError) {
+      setError(missionDateError);
       return;
     }
     setBusy(true);
@@ -487,6 +503,9 @@ export function OpsProvidersPage() {
                           <span className={`cp-badge cp-badge--${active === 0 ? 'success' : 'warning'}`}>
                             {active === 0 ? 'Disponible' : `Occupé (${active})`}
                           </span>
+                          <div className="cp-hint">
+                            Déclaré : {p.availability === 'busy' ? 'Partiellement disponible' : p.availability === 'unavailable' ? 'Indisponible' : 'Disponible'}
+                          </div>
                         </td>
                         <td data-label="Missions">
                           <span className="ops-rating"><Star size={13} /> {done} terminée(s)</span>
@@ -623,7 +642,10 @@ export function OpsProvidersPage() {
             <label className="cp-field ops-filter-search">
               <span>Recherche dans l’historique</span>
               <div className="ops-search-line">
-                <input className="cp-input" placeholder="Mission, prestataire, client…" value={historySearch} onChange={(e) => setHistorySearch(e.target.value)} />
+                <input className="cp-input" style={{ width: '50%', maxWidth: '280px' }} placeholder="Mission, prestataire, client…" value={historySearch} onChange={(e) => setHistorySearch(e.target.value)} />
+                <button type="button" className="cp-btn cp-btn--primary cp-btn--sm" onClick={() => setHistorySearch(historySearch)}>
+                  <Search size={14} /> Rechercher
+                </button>
                 <button type="button" className="cp-btn cp-btn--ghost cp-btn--sm" onClick={() => setHistorySearch('')}>
                   <RotateCcw size={14} /> Réinitialiser
                 </button>
@@ -743,6 +765,13 @@ export function OpsProvidersPage() {
                 <span className={`cp-badge cp-badge--${profileMissions.filter((m) => ACTIVE.includes(m.status)).length === 0 ? 'success' : 'warning'}`}>
                   {profileMissions.filter((m) => ACTIVE.includes(m.status)).length === 0 ? 'Disponible' : 'Occupé'}
                 </span>
+                <span className="cp-badge cp-badge--neutral">
+                  {profile.professional?.availability === 'busy'
+                    ? 'Partiellement disponible'
+                    : profile.professional?.availability === 'unavailable'
+                      ? 'Indisponible'
+                      : 'Disponible (déclaré)'}
+                </span>
               </div>
               {profile.bio ? <p className="ops-description">{profile.bio}</p> : <p className="cp-hint">Présentation non renseignée.</p>}
               <h3>Compétences</h3>
@@ -756,6 +785,12 @@ export function OpsProvidersPage() {
                 {profile.serviceAreas.length === 0 ? <span className="cp-hint">Aucune zone déclarée.</span> : profile.serviceAreas.map((area) => (
                   <span key={area} className="ops-chip">{area}</span>
                 ))}
+              </div>
+              <h3>Coordonnées de paiement (rémunérations)</h3>
+              <div className="ops-chips">
+                {profile.payoutMtnNumber ? <span className="ops-chip">MTN Money : {profile.payoutMtnNumber}</span> : null}
+                {profile.payoutAirtelNumber ? <span className="ops-chip">Airtel Money : {profile.payoutAirtelNumber}</span> : null}
+                {!profile.payoutMtnNumber && !profile.payoutAirtelNumber ? <span className="cp-hint">Aucun numéro déclaré par le prestataire.</span> : null}
               </div>
               <h3>Missions antérieures</h3>
               {profileMissions.length === 0 ? <p className="cp-hint">Aucune mission enregistrée.</p> : (
@@ -845,16 +880,17 @@ export function OpsProvidersPage() {
                 <label className="cp-field"><span>Montant de la mission (FCFA)</span><input className="cp-input" type="number" min={1} value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: Number(e.target.value) }))} /></label>
                 <label className="cp-field"><span>Commission (%)</span><select className="cp-select" value={form.commissionRatePct} onChange={(e) => setForm((f) => ({ ...f, commissionRatePct: Number(e.target.value) }))}>{[5, 10, 15, 20, 25, 30].map((rate) => <option key={rate} value={rate}>{rate} %</option>)}</select></label>
                 <label className="cp-field"><span>Acompte (%)</span><input className="cp-input" type="number" min={0} max={100} value={form.depositPct} onChange={(e) => setForm((f) => ({ ...f, depositPct: Number(e.target.value) }))} /></label>
-                <label className="cp-field"><span>Début</span><input className="cp-input" type="date" value={form.startDate} onChange={(e) => setForm((f) => ({ ...f, startDate: e.target.value }))} /></label>
-                <label className="cp-field"><span>Fin</span><input className="cp-input" type="date" value={form.endDate} onChange={(e) => setForm((f) => ({ ...f, endDate: e.target.value }))} /></label>
+                <label className="cp-field"><span>Début</span><input className="cp-input" type="date" min={today} value={form.startDate} onChange={(e) => setForm((f) => ({ ...f, startDate: e.target.value }))} /></label>
+                <label className="cp-field"><span>Fin</span><input className="cp-input" type="date" min={today} value={form.endDate} onChange={(e) => setForm((f) => ({ ...f, endDate: e.target.value }))} /></label>
               </div>
+              {missionDateError ? <div className="cp-alert cp-alert--warning" style={{ marginTop: 10 }}>{missionDateError}</div> : null}
               <div className="cp-alert cp-alert--info" style={{ marginTop: 12 }}>
                 Le prestataire doit avoir un KYC validé (règle R1). L’ordre sera à préparer puis à signer depuis « Validation des ordres de mission ».
               </div>
             </div>
             <footer className="cp-modal__foot">
               <button type="button" className="cp-btn cp-btn--ghost cp-btn--sm" onClick={() => setProviderChoice(null)}>Retour</button>
-              <button type="button" className="cp-btn cp-btn--primary cp-btn--sm" disabled={busy} onClick={() => void createMission()}>
+              <button type="button" className="cp-btn cp-btn--primary cp-btn--sm" disabled={busy || Boolean(missionDateError)} onClick={() => void createMission()}>
                 <Send size={14} /> {busy ? 'Création…' : 'Créer et attribuer'}
               </button>
             </footer>

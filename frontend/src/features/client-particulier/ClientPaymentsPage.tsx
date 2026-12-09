@@ -12,6 +12,7 @@ import {
   type PaymentItem,
   type ReceiptItem,
 } from '../../api/endpoints';
+import { ReceiptModel } from '../../components/receipts/ReceiptModel';
 import {
   CAlert,
   CEmpty,
@@ -38,6 +39,7 @@ export function ClientPaymentsPage() {
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [downloading, setDownloading] = useState('');
+  const [modelOpen, setModelOpen] = useState(false);
   const [requestOpen, setRequestOpen] = useState(false);
   const [requestMission, setRequestMission] = useState<MissionDetail | null>(null);
   const [requestForm, setRequestForm] = useState({ method: 'MTN', phone: '', amount: '', note: '' });
@@ -226,7 +228,11 @@ export function ClientPaymentsPage() {
             </div>
           </CPanel>
 
-          <CPanel title="Reçus de paiement" subtitle="Justificatifs PDF vérifiables.">
+          <CPanel
+            title="Reçus de paiement"
+            subtitle="Justificatifs PDF vérifiables."
+            action={<button type="button" className="cp-btn cp-btn--ghost cp-btn--sm" onClick={() => setModelOpen(true)}>Modèle</button>}
+          >
             {receipts.length === 0 ? <CEmpty icon={ReceiptText}>Aucun reçu pour le moment.</CEmpty> : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {receipts.map((r) => (
@@ -246,6 +252,16 @@ export function ClientPaymentsPage() {
           </CPanel>
         </div>
       </div>
+
+      <CModal open={modelOpen} title="Modèle de reçu" onClose={() => setModelOpen(false)}>
+        <p className="cp-hint" style={{ marginBottom: 12 }}>
+          Aperçu réel du reçu remis pour chaque paiement confirmé. Les informations affichées ici sont celles d’un exemple.
+        </p>
+        <ReceiptModel />
+        <div style={{ marginTop: 12, textAlign: 'right' }}>
+          <button type="button" className="cp-btn cp-btn--primary cp-btn--sm" onClick={() => setModelOpen(false)}>Fermer</button>
+        </div>
+      </CModal>
 
       <CModal
         open={requestOpen}

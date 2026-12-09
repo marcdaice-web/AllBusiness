@@ -1,9 +1,4 @@
 // Connexion (§5.2) — e-mail OU téléphone + mot de passe, dans le champ unique.
-// Conforme README 29/10 : identifiant texte, X haut du formulaire (retour à la présentation),
-// titre et bouton centrés, « Mot de passe oublié ? » à droite du bouton.
-// Corrections 01/11 : le X referme la MODALE de connexion (retour direct à la présentation) ;
-// l'écran « Mot de passe oublié » s'affiche COMME le formulaire de connexion (même carte de
-// dialogue, aucun écran blanc), SANS bouton X, avec « Retour à la connexion » fonctionnel.
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
@@ -12,11 +7,9 @@ import { authApi } from '../../api/endpoints';
 import { Alert, Button } from '../../components/ui';
 
 interface LoginPageProps {
-  /** Présent en modale (page de présentation) : le X referme la fenêtre, sans navigation. */
   onClose?: () => void;
 }
 
-/** Petite bascule œil (afficher/masquer la saisie) — pas de texte, une ICÔNE (correction). */
 function PwToggle({ shown, onClick }: { shown: boolean; onClick: () => void }) {
   return (
     <button type="button" className="field__pw-toggle" onClick={onClick} aria-label={shown ? 'Masquer' : 'Afficher'} title={shown ? 'Masquer' : 'Afficher'}>
@@ -46,7 +39,6 @@ export function LoginPage({ onClose }: LoginPageProps = {}) {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [pwShown, setPwShown] = useState(false);
-  // Mot de passe oublié : parcours intégré AU MÊME ENDROIT que la connexion (aucun écran blanc).
   const [forgotMode, setForgotMode] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
   const forgotStatus: Record<string, string> = {
@@ -59,11 +51,14 @@ export function LoginPage({ onClose }: LoginPageProps = {}) {
   const [forgotMsg, setForgotMsg] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-
   const isClientOnly = (list: string[]) => list.length === 1 && list[0] === 'client';
 
-  // Aucune redirection automatique : l'accès à une interface n'est ouvert qu'après
-  // une authentification réussie depuis ce formulaire (ou la connexion explicite).
+  const fromPath = (location.state as { from?: string } | null)?.from ?? '';
+  const fromQuery = fromPath.includes('?') ? new URLSearchParams(fromPath.split('?')[1]) : null;
+  const signupProfile = fromQuery?.get('type') === 'company' ? 'company' : 'individual';
+  const signupHref = fromPath
+    ? `/register?profile=${signupProfile}&redirect=${encodeURIComponent(fromPath)}`
+    : '/register';
 
   const submitLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -99,18 +94,17 @@ export function LoginPage({ onClose }: LoginPageProps = {}) {
     }
   };
 
-  // X du formulaire : en modale, fermer la fenêtre (retour à la présentation) ;
-  // sur /login, retourner à la page de présentation.
   const closeToPresentation = () => {
     if (onClose) { onClose(); return; }
     navigate('/', { replace: true });
   };
 
-  /* --------- Écran « Mot de passe oublié » (§5.2) : AFFICHÉ COMME LA CONNEXION --------- */
   if (forgotMode) {
     return (
       <div className="auth-page auth-page--dialog">
         <form className="auth-card auth-card--dialog auth-card--forgot" onSubmit={submitForgot}>
+          <button type="button" className="auth-x" onClick={() => setForgotMode(false)} aria-label="Retour à la connexion">×</button>
+          <span className="auth-eyebrow">RÉCUPÉRATION</span>
           <h1>Mot de passe oublié</h1>
           <p className="auth-card__lead">
             Indiquez votre adresse e-mail : un nouveau mot de passe est créé et envoyé automatiquement.
@@ -125,7 +119,7 @@ export function LoginPage({ onClose }: LoginPageProps = {}) {
           </label>
           <div className="auth-actions auth-actions--center">
             <Button type="submit" className="auth-btn--next" disabled={busy || !forgotEmail.trim()}>
-              Recevoir un nouveau mot de passe
+              Recevoir un mot de passe
             </Button>
           </div>
           <p className="auth-card__footer" style={{ textAlign: 'center' }}>
@@ -136,13 +130,16 @@ export function LoginPage({ onClose }: LoginPageProps = {}) {
     );
   }
 
-  /* --------- Connexion --------- */
   return (
     <div className="auth-page auth-page--dialog">
       <form className="auth-card auth-card--dialog" onSubmit={submitLogin}>
         <button type="button" className="auth-x" onClick={closeToPresentation} aria-label="Fermer et retourner à la présentation">×</button>
-        <h1 style={{ textAlign: 'center' }}>Connexion</h1>
-        <p className="auth-card__lead" style={{ textAlign: 'center' }}>Accédez à votre espace ALL BUSINESS.</p>
+        <span className="auth-eyebrow">CONNEXION</span>
+        <h1>Connectez-vous</h1>
+        <p className="auth-card__lead">
+          Renseignez vos identifiants pour accéder à votre compte{' '}
+          <span className="ab-brand-inline">ALL <b>BUSINESS</b></span>.
+        </p>
         {error ? <Alert kind="error">{error}</Alert> : null}
         <label className="field" style={{ textAlign: 'left' }}>
           <span>E-mail ou téléphone *</span>
@@ -159,22 +156,18 @@ export function LoginPage({ onClose }: LoginPageProps = {}) {
             <PwToggle shown={pwShown} onClick={() => setPwShown(!pwShown)} />
           </span>
         </label>
-        {/* Bouton réduit + « Mot de passe oublié ? » sur la même ligne, à droite (29/10) */}
-        <div className="login-row">
-          <Button type="submit" className="login-row__btn" disabled={busy}>
-            {busy ? 'Connexion…' : 'Se connecter'}
-          </Button>
+        <div style={{ textAlign: 'right', marginTop: -4, marginBottom: 12 }}>
           <Link to="/forgot" className="auth-forgot-link" onClick={(e) => { e.preventDefault(); setForgotMode(true); }}>
             Mot de passe oublié ?
           </Link>
         </div>
-        <div className="auth-oauth">
-          <div className="auth-oauth__sep"><span>ou</span></div>
-          <Button type="button" variant="secondary" className="auth-oauth__google" disabled title="Disponible après configuration de GOOGLE_CLIENT_ID">
-            Continuer avec Google (bientôt)
-          </Button>
-        </div>
+        <Button type="submit" className="auth-submit-btn" disabled={busy}>
+          {busy ? 'Connexion…' : 'Se connecter'}
+        </Button>
+        <p className="auth-card__footer" style={{ marginTop: 24 }}>
+          Vous n'avez pas encore de compte ? <Link to={signupHref} className="linklike">Créer un compte</Link>
+        </p>
       </form>
     </div>
   );
-}
+}

@@ -21,6 +21,7 @@ import {
   Settings,
   ShieldCheck,
   ShoppingBag,
+  Star,
   Sun,
   Trash2,
   User,
@@ -30,6 +31,8 @@ import {
 import { useAuth } from '../../auth/AuthContext';
 import { tokenStore } from '../../api/client';
 import { notificationsApi, missionsApi, requestsApi, supportApi, type NotificationItem } from '../../api/endpoints';
+import { NotificationList } from '../../components/notifications/NotificationList';
+import '../../components/notifications/notification-list.css';
 import { useAvatarUrl } from '../../common/hooks/useAvatarUrl';
 import { formatDateTime } from '../../common/format';
 import { getStoredTheme, storeTheme, type ThemeChoice } from '../../styles/theme';
@@ -51,7 +54,8 @@ const NAV: NavEntry[] = [
   { to: '/espace-client/tableau-de-bord', label: 'Tableau de bord', icon: LayoutDashboard, end: true },
   { to: '/espace-client/prestataires', label: 'Trouver un prestataire', icon: Search },
   { to: '/espace-client/produits', label: 'Produits et services', icon: ShoppingBag },
-  { to: '/espace-client/demandes', label: 'Mes demandes', icon: FileText },
+  { to: '/espace-client/avis', label: 'Mes avis', icon: Star },
+  { to: '/espace-client/demandes', label: 'Mes demandes', icon: FileText, countKey: 'requests' },
   { to: '/espace-client/missions', label: 'Mes missions', icon: ClipboardList },
   { to: '/espace-client/kyc', label: 'Mon identification (KYC)', icon: ShieldCheck },
   { to: '/espace-client/paiements', label: 'Paiements et finances', icon: Wallet },
@@ -80,6 +84,14 @@ export function ClientParticulierLayout({ children }: { children?: ReactNode }) 
   const [counts, setCounts] = useState({ requests: 0, missions: 0, messages: 0, claims: 0 });
   const userBoxRef = useRef<HTMLDivElement>(null);
   const avatarUrl = useAvatarUrl(user?.avatarUrl ?? null);
+  const [companyLogoUrl, setCompanyLogoUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    import('../../api/endpoints').then(({ settingsApi }) =>
+      settingsApi.logoUrl().then((u) => { if (active) setCompanyLogoUrl(u); }).catch(() => { if (active) setCompanyLogoUrl(null); }),
+    );
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => { setAvatarFailed(false); }, [avatarUrl]);
 
@@ -168,14 +180,22 @@ export function ClientParticulierLayout({ children }: { children?: ReactNode }) 
       void loadCounts();
     }, 20000);
     const onFocus = () => { void loadNotifs(); void loadCounts(); };
+    const onNotifChanged = () => { void loadNotifs(); void loadCounts(); };
     window.addEventListener('focus', onFocus);
+    window.addEventListener('ab-notifications-changed', onNotifChanged);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener('focus', onFocus);
+      window.removeEventListener('ab-notifications-changed', onNotifChanged);
     };
   }, [loadNotifs, loadCounts, location.pathname]);
 
   const unread = useMemo(() => notifs.filter(isUnread).length, [notifs]);
+  // Nouvelles informations sur les demandes : notifications non lues liées aux dossiers.
+  const requestAlerts = useMemo(
+    () => notifs.filter((n) => isUnread(n) && (n.link?.includes('/demandes') || n.event?.startsWith('request.'))).length,
+    [notifs],
+  );
 
   const markRead = async (id: number) => {
     try {
@@ -218,7 +238,12 @@ export function ClientParticulierLayout({ children }: { children?: ReactNode }) 
       <aside className="cp-side" id="cp-sidebar" aria-label="Navigation espace client particulier">
         <div className="cp-side__head">
           <div className="cp-side__brand">
-            <strong>ALL<span>BUSINESS</span></strong>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+              {companyLogoUrl ? (
+                <img src={companyLogoUrl} alt="Logo de l'entreprise" style={{ width: 28, height: 28, objectFit: 'contain', borderRadius: 6, background: '#fff', padding: 2, flexShrink: 0 }} />
+              ) : null}
+              <strong>ALL<span>BUSINESS</span></strong>
+            </div>
             <small>Plateforme économique</small>
           </div>
           <button
@@ -235,7 +260,11 @@ export function ClientParticulierLayout({ children }: { children?: ReactNode }) 
         <nav className="cp-nav" aria-label="Menu principal">
           {NAV.map((item) => {
             const Icon = item.icon;
-            const count = item.countKey ? counts[item.countKey] : 0;
+            const count = item.countKey === 'requests'
+              ? requestAlerts
+              : item.countKey
+                ? counts[item.countKey]
+                : 0;
             if (item.action === 'logout') {
               return (
                 <button
@@ -347,57 +376,11 @@ export function ClientParticulierLayout({ children }: { children?: ReactNode }) 
       </div>
 
       {notifOpen ? (
-        <>
-          <div className="cp-drawer-backdrop" onClick={() => setNotifOpen(false)} aria-hidden="true" />
-          <aside className="cp-drawer" aria-label="Notifications">
-            <div className="cp-drawer__head">
-              <h2>
-                <Bell size={17} /> Notifications
-                {unread > 0 ? <span className="cp-drawer__count">{unread}</span> : null}
-              </h2>
-              <div className="cp-drawer__actions">
-                {notifs.length > 0 ? (
-                  <button type="button" className="cp-btn cp-btn--ghost cp-btn--sm" onClick={() => void markAllRead()}>
-                    <Check size={14} /> Tout marquer lu
-                  </button>
-                ) : null}
-                <button type="button" className="cp-modal__close" onClick={() => setNotifOpen(false)} aria-label="Fermer">
-                  <X size={16} />
-                </button>
-              </div>
-            </div>
-            <div className="cp-drawer__body">
-              {notifs.length === 0 ? (
-                <div className="cp-empty"><Bell size={30} />Aucune notification pour le moment.</div>
-              ) : (
-                notifs.map((n) => (
-                  <article key={n.id} className={`cp-notif${isUnread(n) ? ' is-unread' : ''}`}>
-                    <span className="cp-notif__icon"><Bell size={16} /></span>
-                    <div className="cp-notif__body">
-                      <div className="cp-notif__title">{n.title}</div>
-                      <div className="cp-notif__text">{n.body}</div>
-                      <div className="cp-notif__meta">
-                        <span>{formatDateTime(n.createdAt)}</span>
-                        <span>·</span>
-                        <span>{isUnread(n) ? 'Non lue' : 'Lue'}</span>
-                      </div>
-                    </div>
-                    <div className="cp-notif__actions">
-                      {isUnread(n) ? (
-                        <button type="button" className="is-read" onClick={() => void markRead(n.id)} title="Marquer comme lue" aria-label="Marquer comme lue">
-                          <Check size={14} />
-                        </button>
-                      ) : null}
-                      <button type="button" className="is-del" onClick={() => void removeNotif(n.id)} title="Supprimer" aria-label="Supprimer la notification">
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </article>
-                ))
-              )}
-            </div>
-          </aside>
-        </>
+        <NotificationList
+          open={notifOpen}
+          onClose={() => setNotifOpen(false)}
+          items={notifs}
+        />
       ) : null}
     </div>
   );

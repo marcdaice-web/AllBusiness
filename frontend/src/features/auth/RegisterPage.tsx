@@ -16,6 +16,7 @@ import { authApi, catalogApi, type CatalogNode } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
 import { Alert, Button } from '../../components/ui';
 import { LegalViewer } from '../../components/LegalViewer';
+import { Eye, EyeOff } from 'lucide-react';
 import {
   COUNTRIES,
   citiesFor,
@@ -151,9 +152,17 @@ export function RegisterPage() {
     () => new URLSearchParams(location.search).get('profile') ?? '',
     [location.search],
   );
+  // Retour demandé après inscription (parcours « Contacter ce prestataire ») : le client
+  // reprend sa demande avec le prestataire sélectionné, au lieu d'atterrir dans son espace.
+  const redirectTo = useMemo(() => {
+    const value = new URLSearchParams(location.search).get('redirect') ?? '';
+    return value.startsWith('/') && !value.startsWith('//') ? value : '';
+  }, [location.search]);
   const [accountType, setAccountType] = useState(requestedProfile);
 
   const [step, setStep] = useState<StepName>(requestedProfile && PROFILE_LABELS[requestedProfile] ? 'identity' : 'pick');
+  // Session ouverte dès l'inscription : l'absence de code reçu ne bloque plus l'accès à l'espace.
+  const [sessionReady, setSessionReady] = useState(false);
   const stepLabels = STEP_LABELS[accountType] ?? STEP_LABELS.individual;
 
   /* --- étape identité (commun) --- */
@@ -161,6 +170,7 @@ export function RegisterPage() {
   const [firstName, setFirstName] = useState('');
   const [gender, setGender] = useState('');
   const [birthDate, setBirthDate] = useState('');
+  const [fonction, setFonction] = useState('');
   // Nationalité : recalculée à partir du pays (majuscule initiale, Changement de pays →
   // nouvelle nationalité — 03/11). Renseignée librement si l'utilisateur veut corriger.
   const [nationalityTouched, setNationalityTouched] = useState(false);
@@ -168,6 +178,7 @@ export function RegisterPage() {
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [address, setAddress] = useState('');
   const [profilePhoto, setProfilePhoto] = useState<{ name: string; dataUrl: string } | null>(null);
   const profilePhotoInputRef = useRef<HTMLInputElement>(null);
@@ -268,46 +279,48 @@ export function RegisterPage() {
 
   /* Âge minimum : 18 ans révolus exigés (formulaire + serveur) — une date renseignée
      est TOUJOURS contrôlée, quel que soit le profil, y compris pour le client. */
-  const birthDateOk = birthDate === '' || isBirthDateAccepted(birthDate);
-
-  const identityOk =
-    lastName.trim().length >= 2
-    && firstName.trim().length >= 2
-    && phone.trim() !== ''
-    && phoneError(phone, country) === ''
-    && EMAIL_RE.test(email.trim())
-    && confirmPasswordOk
-    && address.trim().length >= 3
-    && gender !== ''
-    && birthDate !== ''
-    && birthDateOk
-    && nationality.trim().length >= 2
-    && (!isProvider || profilePhoto !== null);
 
   const checkIdentity = (): boolean => {
     const next: Record<string, string> = {};
     if (lastName.trim().length < 2) next.lastName = 'Indiquez votre nom (2 caractères minimum, lettres uniquement)';
     if (firstName.trim().length < 2) next.firstName = 'Indiquez votre prénom (2 caractères minimum, lettres uniquement)';
-    // Particulier : téléphone obligatoire dès l'étape 1. Profils pro : collecté au récapitulatif
-    // (contrôlé à l'envoi) — un format faux est tout de même signalé ici.
-    if (phone.trim() !== '') {
-      const pErr = phoneError(phone, country);
-      if (pErr) next.phone = pErr;
+    // Identification : numéro de téléphone OU adresse e-mail (ou les deux) pour les
+    // clients (particulier, entreprise) et le vendeur ; le prestataire reste tenu
+    // de fournir un numéro de téléphone.
+    const hasPhone = phone.trim() !== '';
+    const hasEmail = email.trim() !== '';
+    if (isProvider) {
+      if (!hasPhone) next.phone = 'Le numéro de téléphone est obligatoire';
+      else {
+        const pErr = phoneError(phone, country);
+        if (pErr) next.phone = pErr;
+      }
+      if (hasEmail && !EMAIL_RE.test(email.trim())) next.email = 'Adresse e-mail invalide';
     } else {
-      next.phone = 'Le numéro de téléphone est obligatoire';
+      if (!hasPhone && !hasEmail) {
+        next.phone = 'Le numéro de téléphone ou l’adresse e-mail est obligatoire';
+      } else {
+        if (hasPhone) {
+          const pErr = phoneError(phone, country);
+          if (pErr) next.phone = pErr;
+        }
+        if (hasEmail && !EMAIL_RE.test(email.trim())) next.email = 'Adresse e-mail invalide';
+      }
     }
-    if (!EMAIL_RE.test(email.trim())) next.email = 'Adresse e-mail invalide';
     if (!confirmPasswordOk) next.password = 'Au moins 10 caractères, avec une majuscule et un chiffre';
     if (address.trim().length < 3) next.address = 'Indiquez votre adresse complète';
     if (!gender) next.gender = isCompany ? 'Le sexe du représentant est obligatoire' : 'Le sexe est obligatoire';
-    if (!birthDate) {
-      next.birthDate = isCompany
-        ? 'La date de naissance du représentant est obligatoire'
-        : 'La date de naissance est obligatoire';
-    } else if (!isBirthDateAccepted(birthDate)) {
-      // Règle du 03/11 : 18 ans révolus — en 2026, les naissances 2009 → 2026 sont refusées.
-      next.birthDate = 'La date de naissance doit indiquer un âge minimum de 18 ans';
+    if (!isIndividual) {
+      if (!birthDate) {
+        next.birthDate = isCompany
+          ? 'La date de naissance du représentant est obligatoire'
+          : 'La date de naissance est obligatoire';
+      } else if (!isBirthDateAccepted(birthDate)) {
+        // Règle du 03/11 : 18 ans révolus — en 2026, les naissances 2009 → 2026 sont refusées.
+        next.birthDate = 'La date de naissance doit indiquer un âge minimum de 18 ans';
+      }
     }
+    if (isCompany && fonction.trim().length < 2) next.fonction = 'La fonction dans l\u2019entreprise est obligatoire';
     if (nationality.trim().length < 2) next.nationality = 'La nationalité est obligatoire';
     if (isProvider && !profilePhoto) next.photo = 'La photo de profil est obligatoire';
     setErrors(next);
@@ -338,8 +351,8 @@ export function RegisterPage() {
       accountType,
       firstName: firstName.trim(),
       lastName: lastName.trim(),
-      email: email.trim().toLowerCase(),
-      phone: normalizePhoneDigits(phone, country),
+      email: email.trim() ? email.trim().toLowerCase() : undefined,
+      phone: phone.trim() ? normalizePhoneDigits(phone, country) : undefined,
       country,
       password,
       address: address.trim(),
@@ -387,6 +400,7 @@ export function RegisterPage() {
         companyAddress,
         companyContact,
         companyEmail,
+        fonction: fonction.trim() || undefined,
       };
     } else if (isVendeur) {
       body.profileDetails = {
@@ -399,13 +413,19 @@ export function RegisterPage() {
         country,
       };
     } else {
-      body.profileDetails = { gender, birthDate, nationality, country };
+      body.profileDetails = { gender, nationality, country };
     }
     return body;
   };
 
   const submitRegistration = async () => {
     setError('');
+    // Étape 1 (identité) : tous les champs obligatoires doivent être renseignés
+    // avant toute tentative d'inscription, quel que soit le profil.
+    if (!checkIdentity()) {
+      setStep('identity');
+      return;
+    }
     // Étape 2 (activité) : contrôlée même si l'utilisateur est allé directement au récapitulatif.
     if (!isIndividual && !checkActivity()) {
       setStep('activity');
@@ -413,17 +433,31 @@ export function RegisterPage() {
     }
     const nextErrors: Record<string, string> = {};
     // 3 questions de contrôle (30/10 : bloquent l'envoi).
-    // Téléphone : requis pour TOUS les profils, au format du pays choisi (03/11).
-    if (phone.trim() === '') {
-      nextErrors.phone = 'Le numéro de téléphone est requis (format du pays choisi) — complétez-le à l\u2019étape 1.';
-    } else if (phoneError(phone, country) !== '') {
-      nextErrors.phone = phoneError(phone, country);
+    // Identification : téléphone OU e-mail (ou les deux) pour clients/vendeur ;
+    // téléphone obligatoire pour le prestataire.
+    const hasPhone = phone.trim() !== '';
+    const hasEmail = email.trim() !== '';
+    if (isProvider) {
+      if (!hasPhone) nextErrors.phone = 'Le numéro de téléphone est obligatoire.';
+      else if (phoneError(phone, country) !== '') nextErrors.phone = phoneError(phone, country);
+      if (hasEmail && !EMAIL_RE.test(email.trim())) nextErrors.email = 'Adresse e-mail invalide.';
+    } else if (!hasPhone && !hasEmail) {
+      nextErrors.phone = 'Le numéro de téléphone ou l’adresse e-mail est obligatoire.';
+    } else {
+      if (hasPhone && phoneError(phone, country) !== '') nextErrors.phone = phoneError(phone, country);
+      if (hasEmail && !EMAIL_RE.test(email.trim())) nextErrors.email = 'Adresse e-mail invalide.';
     }
-    // Âge : 18 ans révolus exigés, quel que soit le profil (contrôle identique côté serveur).
-    if (!birthDate) {
-      nextErrors.birthDate = 'La date de naissance est requise (étape 1) — 18 ans minimum.';
-    } else if (!isBirthDateAccepted(birthDate)) {
-      nextErrors.birthDate = 'La date de naissance doit indiquer un âge minimum de 18 ans (2009 → 2026 refusées en 2026).';
+    // Âge : 18 ans révolus exigés pour les profils concernés (entreprise, prestataire,
+    // vendeur). Le client particulier ne renseigne plus de date de naissance.
+    if (!isIndividual) {
+      if (!birthDate) {
+        nextErrors.birthDate = 'La date de naissance est requise (étape 1) — 18 ans minimum.';
+      } else if (!isBirthDateAccepted(birthDate)) {
+        nextErrors.birthDate = 'La date de naissance doit indiquer un âge minimum de 18 ans (2009 → 2026 refusées en 2026).';
+      }
+    }
+    if (isCompany && fonction.trim().length < 2) {
+      nextErrors.fonction = 'La fonction dans l\u2019entreprise est obligatoire.';
     }
     if (answers.exactInfo !== true) nextErrors.exactInfo = 'Répondez « Oui » ou « Non » — votre inscription exige une réponse.';
     if (answers.platformConditions !== true) nextErrors.platformConditions = 'Répondez « Oui » ou « Non » — le règlement impose une réponse.';
@@ -436,9 +470,9 @@ export function RegisterPage() {
     if (Object.keys(nextErrors).length > 0) {
       // Téléphone ou date de naissance manquant(s) : retour à l'étape 1 pour afficher
       // l'erreur sous le champ concerné.
-      if (nextErrors.phone || nextErrors.birthDate) {
+      if (nextErrors.phone || nextErrors.birthDate || nextErrors.fonction) {
         setStep('identity');
-        if (step !== 'identity') setError(nextErrors.phone ?? nextErrors.birthDate ?? '');
+        if (step !== 'identity') setError(nextErrors.phone ?? nextErrors.birthDate ?? nextErrors.fonction ?? '');
       }
       return;
     }
@@ -446,7 +480,30 @@ export function RegisterPage() {
     setBusy(true);
     try {
       await authApi.register(buildRegisterBody());
-      setStep('otp');
+      // Compte créé directement : ouverture de session et redirection vers l'interface
+      // personnelle correspondante (particulier / prestataire / entreprise).
+      // Ouverture de session robuste : on retente la connexion au cas où le compte
+      // vient d'être activé (propagation) pour garantir l'accès direct à l'interface.
+      let loggedIn = false;
+      for (let attempt = 0; attempt < 3 && !loggedIn; attempt += 1) {
+        try {
+          await login((email.trim() ? email.trim().toLowerCase() : phone.trim()), password);
+          loggedIn = true;
+        } catch {
+          if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
+        }
+      }
+      if (loggedIn) {
+        setSessionReady(true);
+        if (redirectTo) { navigate(redirectTo, { replace: true }); return; }
+        if (isCompany) navigate('/espace-entreprise/tableau-de-bord');
+        else if (isVendeur) navigate('/vendeur');
+        else if (isProvider) navigate('/dashboard');
+        else navigate('/espace-client/tableau-de-bord');
+        return;
+      }
+      navigate('/login');
+      return;
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Inscription impossible — vérifiez vos informations.');
     } finally {
@@ -461,7 +518,7 @@ export function RegisterPage() {
     setBusy(true);
     setError('');
     try {
-      await authApi.verifyOtp(email.trim().toLowerCase(), otp.trim(), 'email_verify');
+      await authApi.verifyOtp((email.trim() ? email.trim().toLowerCase() : phone.trim()), otp.trim(), 'email_verify');
       if (isCompany) {
         setStep('done');
         return;
@@ -511,7 +568,8 @@ export function RegisterPage() {
       rows.push(['Numéro de téléphone', `${prefix} ${phoneDigits.replace(/(\d{2})(\d{3})(\d{2})(\d{2})/, '$1 $2 $3 $4')}`.trim()]);
     }
     if (email.trim()) rows.push(['Adresse e-mail', email.trim()]);
-    if (birthDate) rows.push(['Date de naissance', `${birthDate} (${calculateAge(birthDate)} ans)`]);
+    if (!isIndividual && birthDate) rows.push(['Date de naissance', `${birthDate} (${calculateAge(birthDate)} ans)`]);
+    if (isCompany && fonction.trim()) rows.push(['Fonction dans l\u2019entreprise', fonction.trim()]);
     // Compléments de l'identité : présents dans le formulaire ET renseignés uniquement.
     if (gender) rows.push(['Sexe', gender === 'M' ? 'Masculin' : gender === 'F' ? 'Féminin' : '']);
     if (nationalityTouched && nationality.trim()) rows.push(['Nationalité', nationality.trim()]);
@@ -570,7 +628,11 @@ export function RegisterPage() {
         <form className="auth-card" onSubmit={(e) => { void verifyAndContinue(e); }}>
           <h1>Vérification de votre e-mail</h1>
           <p className="auth-card__lead">
-            {busy ? 'Vérification en cours…' : 'Un code à 6 chiffres vient de vous être envoyé par e-mail.'}
+            {busy
+              ? 'Vérification en cours…'
+              : sessionReady
+                ? 'Votre compte est créé et votre session est ouverte. Saisissez le code reçu par e-mail, ou accédez directement à votre espace.'
+                : 'Un code à 6 chiffres vient de vous être envoyé par e-mail.'}
           </p>
           {error ? <Alert kind="error">{error}</Alert> : null}
           <label className="field">
@@ -590,6 +652,11 @@ export function RegisterPage() {
             <Button type="submit" className="auth-btn--next" disabled={busy || otp.trim().length < 6}>
               {busy ? 'Vérification…' : 'Vérifier et me connecter'}
             </Button>
+            {sessionReady ? (
+              <Button type="button" variant="secondary" className="auth-btn--next" disabled={busy} onClick={() => navigate('/dashboard')}>
+                Accéder à mon espace
+              </Button>
+            ) : null}
           </div>
         </form>
       </div>
@@ -721,27 +788,60 @@ export function RegisterPage() {
             </div>
 
             {/* Téléphone et e-mail : les DEUX champs sont toujours proposés (correction). */}
-            <label className="field">
-              <span>Numéro de téléphone *</span>
-              <span className="phone-wrap">
-                <span className="phone-prefix" aria-hidden="true">
-                  {countryFormatForPhone(country).prefix}
+            {isCompany ? (
+              <div className="auth-row">
+                <label className="field">
+                  <span>Numéro de téléphone *</span>
+                  <span className="phone-wrap">
+                    <span className="phone-prefix" aria-hidden="true">
+                      {countryFormatForPhone(country).prefix}
+                    </span>
+                    <input
+                      name="phone"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value.replace(/[^\d+\s]/g, ''))}
+                      autoComplete="tel"
+                      aria-invalid={phoneError(phone, country) || errors.phone ? true : undefined}
+                      placeholder={countryFormatForPhone(country).placeholder}
+                    />
+                  </span>
+                </label>
+                <label className="field">
+                  <span>Fonction dans l'entreprise *</span>
+                  <input
+                    name="fonction"
+                    value={fonction}
+                    onChange={(e) => setFonction(e.target.value)}
+                    required
+                    aria-invalid={errors.fonction ? true : undefined}
+                    placeholder="Ex. : comptable, directeur…"
+                  />
+                  {errors.fonction ? <small className="field__error">{errors.fonction}</small> : null}
+                </label>
+              </div>
+            ) : (
+              <label className="field">
+                <span>Numéro de téléphone *</span>
+                <span className="phone-wrap">
+                  <span className="phone-prefix" aria-hidden="true">
+                    {countryFormatForPhone(country).prefix}
+                  </span>
+                  <input
+                    name="phone"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value.replace(/[^\d+\s]/g, ''))}
+                    autoComplete="tel"
+                    aria-invalid={phoneError(phone, country) || errors.phone ? true : undefined}
+                    placeholder={countryFormatForPhone(country).placeholder}
+                  />
                 </span>
-                <input
-                  name="phone"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value.replace(/[^\d+\s]/g, ''))}
-                  required
-                  autoComplete="tel"
-                  placeholder={countryFormatForPhone(country).placeholder}
-                />
-              </span>
-            </label>
+              </label>
+            )}
             {phoneError(phone, country) || errors.phone ? <small className="field__error">{phoneError(phone, country) || errors.phone}</small> : null}
 
             <label className="field">
               <span>E-mail *</span>
-              <input name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" placeholder="exemple@email.com" />
+              <input name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" aria-invalid={errors.email ? true : undefined} placeholder="exemple@email.com" />
             </label>
             {errors.email ? <small className="field__error">{errors.email}</small> : null}
 
@@ -757,17 +857,20 @@ export function RegisterPage() {
                   <option value="F">Féminin</option>
                 </select>
               </label>
-              <label className="field">
-                <span>Date de naissance *</span>
-                <input
-                  type="date"
-                  name="birthDate"
-                  value={birthDate}
-                  onChange={(e) => setBirthDate(e.target.value)}
-                  max={latestAllowedBirthDate()}
-                  required
-                />
-              </label>
+              {!isIndividual ? (
+                <label className="field">
+                  <span>Date de naissance *</span>
+                  <input
+                    type="date"
+                    name="birthDate"
+                    value={birthDate}
+                    onChange={(e) => setBirthDate(e.target.value)}
+                    max={latestAllowedBirthDate()}
+                    aria-invalid={errors.birthDate || (birthDate !== '' && !isBirthDateAccepted(birthDate)) ? true : undefined}
+                    required
+                  />
+                </label>
+              ) : null}
             </div>
             {birthDate && !isBirthDateAccepted(birthDate) ? (
               <small className="field__error">
@@ -825,6 +928,7 @@ export function RegisterPage() {
                       </button>
                     )}
                   </div>
+                  {errors.photo ? <small className="field__error">{errors.photo}</small> : null}
                 </fieldset>
               </>
             )}
@@ -862,20 +966,32 @@ export function RegisterPage() {
 
             <label className="field">
               <span>Adresse physique *</span>
-              <input name="address" value={address} onChange={(e) => setAddress(e.target.value)} required placeholder="12, avenue de la Paix, Talangaï" />
+              <input name="address" value={address} onChange={(e) => setAddress(e.target.value)} required aria-invalid={errors.address ? true : undefined} placeholder="12, avenue de la Paix, Talangaï" />
             </label>                {errors.address ? <small className="field__error">{errors.address}</small> : null}
 
                 <label className="field">
               <span>Mot de passe *</span>
-              <input
-                name="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                autoComplete="new-password"
-                placeholder="Au moins 10 caractères, majuscule + chiffre"
-              />
+              <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                <input
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  aria-invalid={errors.password ? true : undefined}
+                  autoComplete="new-password"
+                  placeholder="Au moins 10 caractères, majuscule + chiffre"
+                  style={{ paddingRight: 40, width: '100%' }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                  style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'transparent', border: 0, cursor: 'pointer', color: 'var(--cp-text-muted, #666)', padding: 4 }}
+                >
+                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
               {password.length > 0 && !confirmPasswordOk ? (
                 <small className="field__error">{errors.password ?? 'Au moins 10 caractères, avec une majuscule et un chiffre'}</small>
               ) : null}
@@ -898,6 +1014,7 @@ export function RegisterPage() {
                     value={businessName}
                     onChange={(e) => setBusinessName(e.target.value)}
                     required
+                    aria-invalid={errors.businessName ? true : undefined}
                     minLength={2}
                     maxLength={160}
                     placeholder="Ex. : BTP Congo SARL"
@@ -920,6 +1037,7 @@ export function RegisterPage() {
                         value={companyContact}
                         onChange={(e) => setCompanyContact(e.target.value.replace(/[^\d+\s]/g, ''))}
                         required
+                        aria-invalid={errors.companyContact || phoneError(companyContact, country) ? true : undefined}
                         inputMode="tel"
                         autoComplete="tel"
                         placeholder="06 980 64 68"
@@ -952,7 +1070,7 @@ export function RegisterPage() {
               <>
                 <label className="field">
                   <span>Ville * — {COUNTRIES.find((c) => c.value === country)?.label ?? country}</span>
-                  <select value={city} onChange={(e) => setCity(e.target.value)}>
+                  <select value={city} onChange={(e) => setCity(e.target.value)} aria-invalid={errors.city ? true : undefined}>
                     <option value="">Choisir une ville</option>
                     {citiesFor(country).map((c) => <option key={c} value={c}>{c}</option>)}
                   </select>
@@ -1018,7 +1136,7 @@ export function RegisterPage() {
                 {/* Secteur : catalogue RÉEL + option libre « Autre ». */}
                 <label className="field">
                   <span>Secteur d'activité *</span>
-                  <select value={sectorId} onChange={(e) => { setSectorId(e.target.value); setSubsectorIds([]); }}>
+                  <select value={sectorId} aria-invalid={errors.sectorId ? true : undefined} onChange={(e) => { setSectorId(e.target.value); setSubsectorIds([]); }}>
                     <option value="">Choisir un secteur</option>
                     {sectors.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                     <option value="autre">Autre (à préciser)</option>
@@ -1029,7 +1147,7 @@ export function RegisterPage() {
                 {sectorId === 'autre' ? (
                   <label className="field">
                     <span>Votre secteur précisé *</span>
-                    <input value={sectorOther} onChange={(e) => setSectorOther(e.target.value)} placeholder="Ex. : nettoyage de bureaux, soudure, dressage de perruques…" />
+                    <input value={sectorOther} onChange={(e) => setSectorOther(e.target.value)} aria-invalid={errors.sectorOther ? true : undefined} placeholder="Ex. : nettoyage de bureaux, soudure, dressage de perruques…" />
                   </label>
                 ) : null}
                 {errors.sectorOther ? <small className="field__error">{errors.sectorOther}</small> : null}
@@ -1081,7 +1199,7 @@ export function RegisterPage() {
                     du 03/11) ; le secteur d'activité devient OBLIGATOIRE. */}
                 <label className="field">
                   <span>Secteur d'activité *</span>
-                  <select value={sectorId} onChange={(e) => { setSectorId(e.target.value); setSubsectorIds([]); }}>
+                  <select value={sectorId} aria-invalid={errors.sectorId ? true : undefined} onChange={(e) => { setSectorId(e.target.value); setSubsectorIds([]); }}>
                     <option value="">Choisir un secteur</option>
                     {sectors.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                   </select>
@@ -1098,6 +1216,7 @@ export function RegisterPage() {
                   name="services"
                   value={services}
                   onChange={(e) => setServices(e.target.value)}
+                  aria-invalid={errors.services ? true : undefined}
                   rows={3}
                   required={isProvider}
                   maxLength={1000}
@@ -1132,7 +1251,7 @@ export function RegisterPage() {
                 </fieldset>
 
                 <fieldset className="zone-box">
-                  <legend>Photos des produits (2 maximum)</legend>
+                  <legend>Photos des produits (6 maximum)</legend>
                   <input
                     ref={photoInputRef}
                     type="file"
@@ -1141,7 +1260,7 @@ export function RegisterPage() {
                     onChange={async (e) => {
                       const files = Array.from(e.target.files ?? []);
                       e.target.value = '';
-                      const room = 2 - productPhotos.length;
+                      const room = 6 - productPhotos.length;
                       if (room <= 0) return;
                       const next = await Promise.all(files.slice(0, room).map((f) => compressImage(f).catch(() => null)));
                       const valid = next.filter(Boolean) as { name: string; dataUrl: string }[];
@@ -1155,7 +1274,7 @@ export function RegisterPage() {
                         <button type="button" aria-label={`Retirer ${p.name}`} onClick={() => setProductPhotos(productPhotos.filter((x) => x.name !== p.name))}>×</button>
                       </span>
                     ))}
-                    {productPhotos.length < 2 && (
+                    {productPhotos.length < 6 && (
                       <button type="button" className="photo-add" onClick={() => photoInputRef.current?.click()}>
                         + Ajouter une photo
                       </button>
@@ -1251,7 +1370,7 @@ export function RegisterPage() {
 
             {/* Bouton final : « Créer un compte » (particulier/prestataire/vendeur), « Envoyer » (entreprise, 30/10). */}
             <div className="auth-actions">
-              <Button type="button" variant="secondary" className="auth-btn--cancel" onClick={() => { navigate('/#opportunites', { replace: true }); window.setTimeout(() => document.getElementById('opportunites')?.scrollIntoView({ behavior: 'auto', block: 'start' }), 140); }}>
+              <Button type="button" variant="secondary" className="auth-btn--cancel" onClick={() => { navigate('/#rejoindre', { replace: true }); window.setTimeout(() => document.getElementById('rejoindre')?.scrollIntoView({ behavior: 'auto', block: 'start' }), 140); }}>
                 Annuler
               </Button>
               <Button type="button" variant="secondary" className="auth-btn--prev" onClick={() => setStep(isIndividual ? 'identity' : 'activity')}>
@@ -1269,19 +1388,22 @@ export function RegisterPage() {
           <div className="auth-actions">
             {/* « Annuler » ramène immédiatement à la section « Rejoignez-nous » de la présentation. */}
             <Button type="button" variant="secondary" className="auth-btn--cancel"
-              onClick={() => { navigate('/#opportunites', { replace: true }); window.setTimeout(() => document.getElementById('opportunites')?.scrollIntoView({ behavior: 'auto', block: 'start' }), 140); }}>
+              onClick={() => { navigate('/#rejoindre', { replace: true }); window.setTimeout(() => document.getElementById('rejoindre')?.scrollIntoView({ behavior: 'auto', block: 'start' }), 140); }}>
               Annuler
             </Button>
-            {/* « Précédent » : retour à l'étape antérieure, données conservées. */}
-            <Button
-              type="button"
-              variant="secondary"
-              className="auth-btn--prev"
-              onClick={() => setStep(step === 'activity' ? 'identity' : 'pick')}
-            >
-              Précédent
-            </Button>
-            <Button type="button" variant="primary" className="auth-btn--next" onClick={goToNextStep} disabled={step === 'identity' ? !identityOk : step === 'activity' ? (isCompany ? !businessName.trim() || !sectorId || phoneError(companyContact, country) !== '' : isProvider ? !(city && services.trim().length >= 10 && sectorId) : isVendeur ? productTypes.length === 0 : false) : false}>
+            {/* « Précédent » : retour à l'étape antérieure, données conservées.
+                Absent à l'étape 1 (identité) conformément à la consigne d'inscription. */}
+            {step !== 'identity' ? (
+              <Button
+                type="button"
+                variant="secondary"
+                className="auth-btn--prev"
+                onClick={() => setStep('identity')}
+              >
+                Précédent
+              </Button>
+            ) : null}
+            <Button type="button" variant="primary" className="auth-btn--next" onClick={goToNextStep} disabled={step === 'activity' ? (isCompany ? !businessName.trim() || !sectorId || phoneError(companyContact, country) !== '' : isProvider ? !(city && services.trim().length >= 10 && sectorId) : isVendeur ? productTypes.length === 0 : false) : false}>
               Suivant
             </Button>
           </div>

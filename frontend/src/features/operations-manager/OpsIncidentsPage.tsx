@@ -2,6 +2,7 @@
 // Un incident est un signalement rattaché à une mission (prestataire, client ou
 // agent). Le responsable échange, suspend, réaffecte, résout puis clôture.
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useAutoDismiss } from '../../common/hooks/useAutoDismiss';
 import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -70,7 +71,9 @@ export function OpsIncidentsPage() {
   const [providerSearch, setProviderSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  useAutoDismiss(error, setError);
   const [notice, setNotice] = useState('');
+  useAutoDismiss(notice, setNotice);
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');

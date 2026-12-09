@@ -8,6 +8,8 @@ export interface AuthUser {
   status: string;
   firstName: string | null;
   lastName: string | null;
+  /** Date de la dernière connexion (colonne `users.last_login`, migration 074). */
+  lastLogin: string | null;
   roles: Set<string>;
   permissions: Set<string>;
 }

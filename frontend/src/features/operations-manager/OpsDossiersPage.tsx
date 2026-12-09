@@ -3,7 +3,8 @@
 // demande, documents, vérification KYC, observations, signatures, traitement
 // et historique chronologique. Décisions réelles sur le circuit existant.
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useAutoDismiss } from '../../common/hooks/useAutoDismiss';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
   Download,
@@ -47,7 +48,7 @@ const DECISION_LABELS: Record<Decision, string> = {
   validate: 'Valider le dossier',
   reject: 'Rejeter le dossier',
   return: 'Retourner à l’agent',
-  complement: 'Demander un complément',
+  complement: 'Envoyer le complément',
 };
 
 const KYC_STATUS_LABELS: Record<string, string> = {
@@ -86,11 +87,14 @@ function clientOf(row: {
 
 export function OpsDossiersPage() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [requests, setRequests] = useState<RequestItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  useAutoDismiss(error, setError);
   const [notice, setNotice] = useState('');
+  useAutoDismiss(notice, setNotice);
 
   const [searchInput, setSearchInput] = useState('');
   const [statusInput, setStatusInput] = useState('');
@@ -246,12 +250,18 @@ export function OpsDossiersPage() {
               ? 'Complément demandé : le dossier revient à l’agent, qui contacte le client.'
               : 'Dossier rejeté. Le client reçoit le motif.',
       );
+      const validated = decision === 'validate';
       setDecision(null);
       setDecisionNote('');
       setActive(null);
       setWorkflow(null);
       setKycCase(null);
       await load();
+      // Après validation, le dossier se poursuit dans « Gestion des
+      // prestataires », rubrique « Demandes à attribuer ».
+      if (validated) {
+        navigate('/espace-operations/prestataires?tab=attribuer');
+      }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Décision impossible.');
     } finally {

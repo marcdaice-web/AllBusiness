@@ -55,15 +55,16 @@ async function buildEvolution(opts: {
   dateColumn: string;
   select?: string;
   where?: string;
+  days?: number;
 }): Promise<Evolution> {
-  const { table, dateColumn, select = 'COUNT(*)', where = '' } = opts;
-  const keys = dayKeys(SERIES_DAYS);
+  const { table, dateColumn, select = 'COUNT(*)', where = '', days = SERIES_DAYS } = opts;
+  const keys = dayKeys(days);
   const rows = await query<{ d: string; n: number | string }[]>(
     `SELECT DATE_FORMAT(${dateColumn}, '%Y-%m-%d') AS d, ${select} AS n
      FROM ${table}
      WHERE ${dateColumn} >= DATE_SUB(CURDATE(), INTERVAL ? DAY)${where ? ` AND ${where}` : ''}
      GROUP BY DATE_FORMAT(${dateColumn}, '%Y-%m-%d')`,
-    [SERIES_DAYS - 1],
+    [days - 1],
   );
   const byDay = new Map<string, number>();
   for (const r of rows) byDay.set(r.d, Number(r.n));
@@ -79,7 +80,7 @@ async function buildEvolution(opts: {
      FROM ${table}
      WHERE ${dateColumn} >= DATE_SUB(CURDATE(), INTERVAL ? DAY)
        AND ${dateColumn} < DATE_SUB(CURDATE(), INTERVAL ? DAY)${where ? ` AND ${where}` : ''}`,
-    [SERIES_DAYS * 2 - 1, SERIES_DAYS - 1],
+    [days * 2 - 1, days - 1],
   );
 
   return {
@@ -148,6 +149,97 @@ dashboardRouter.get('/financial', requirePermission('dashboard.financial'), asyn
       commissionRatePct: commissionRate ?? '5',
       dualValidationThreshold: thresholdRaw ?? '500000',
     },
+    generatedAt: new Date().toISOString(),
+  });
+});
+
+
+/**
+ * GET /api/v1/dashboard/admin — indicateurs de l'administrateur principal.
+ * Répartition des comptes, des demandes et des missions, suivi des acomptes
+ * et activités récentes : tout est calculé depuis les tables sources (R9).
+ */
+dashboardRouter.get('/admin', requirePermission('users.manage'), async (req, res) => {
+  const requestedDays = Number(req.query.days);
+  const days = [7, 14, 30, 90].includes(requestedDays) ? requestedDays : SERIES_DAYS;
+  const [usersByType, requestsByStatus, missionsByStatus, publications, depositSplit, recent, requestsEvolution, missionsEvolution] =
+    await Promise.all([
+      countBy("SELECT account_type AS label, COUNT(*) AS n FROM users u WHERE u.status <> 'deleted' AND NOT (u.account_type = 'internal' AND EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id AND r.code = 'admin')) GROUP BY account_type"),
+      countBy('SELECT status AS label, COUNT(*) AS n FROM service_requests GROUP BY status'),
+      countBy('SELECT status AS label, COUNT(*) AS n FROM missions GROUP BY status'),
+      countBy('SELECT status AS label, COUNT(*) AS n FROM products GROUP BY status'),
+      countBy(
+        `SELECT CASE
+                  WHEN EXISTS (
+                    SELECT 1 FROM payments p
+                    JOIN payment_schedules s ON s.id = p.schedule_id
+                    WHERE p.mission_id = m.id AND p.status = 'confirmed' AND s.kind = 'deposit'
+                  ) THEN 'settled'
+                  ELSE 'pending'
+                END AS label,
+                COUNT(*) AS n
+         FROM missions m
+         WHERE m.deposit_amount > 0
+         GROUP BY label`,
+      ),
+      query(
+        `SELECT a.id, a.action, a.entity_type, a.entity_id, a.created_at, u.public_id AS actor_public_id
+         FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_id
+         ORDER BY a.id DESC LIMIT 3`,
+      ),
+      buildEvolution({ table: 'service_requests', dateColumn: 'created_at', days }),
+      buildEvolution({ table: 'missions', dateColumn: 'created_at', days }),
+    ]);
+
+  const totals = await queryOne<{
+    users: number; requests: number; missions: number; providers: number;
+    active: number; internal: number; suspended: number; kycPending: number; publicationsPending: number;
+  }>(
+    `SELECT
+       (SELECT COUNT(*) FROM users) AS users,
+       (SELECT COUNT(*) FROM service_requests) AS requests,
+       (SELECT COUNT(*) FROM missions) AS missions,
+       (SELECT COUNT(*) FROM users WHERE account_type = 'provider') AS providers,
+       (SELECT COUNT(*) FROM users WHERE status = 'active') AS active,
+       (SELECT COUNT(*) FROM users u WHERE u.account_type = 'internal' AND u.status <> 'deleted'
+         AND NOT EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id AND r.code = 'admin')) AS internal,
+       (SELECT COUNT(*) FROM users WHERE status = 'suspended') AS suspended,
+       (SELECT COUNT(*) FROM internal_kyc_reviews WHERE status IN ('pending','in_review')) AS kycPending,
+       (SELECT COUNT(*) FROM products WHERE status = 'pending_review') AS publicationsPending`,
+  );
+
+  ok(res, {
+    totals: {
+      users: Number(totals?.users ?? 0),
+      requests: Number(totals?.requests ?? 0),
+      missions: Number(totals?.missions ?? 0),
+      providers: Number(totals?.providers ?? 0),
+      activeUsers: Number(totals?.active ?? 0),
+      internalUsers: Number(totals?.internal ?? 0),
+      suspendedAccounts: Number(totals?.suspended ?? 0),
+      kycPending: Number(totals?.kycPending ?? 0),
+      publicationsPending: Number(totals?.publicationsPending ?? 0),
+    },
+    usersByType,
+    requestsByStatus,
+    missionsByStatus,
+    publications,
+    deposits: {
+      settled: Number(depositSplit.settled ?? 0),
+      pending: Number(depositSplit.pending ?? 0),
+    },
+    recent: (recent as unknown[]).map((row) => {
+      const r = row as { id: number; action: string; entity_type: string | null; entity_id: string | null; created_at: string; actor_public_id: string | null };
+      return {
+        id: r.id,
+        action: r.action,
+        entityType: r.entity_type,
+        entityId: r.entity_id,
+        createdAt: r.created_at,
+        actorPublicId: r.actor_public_id,
+      };
+    }),
+    evolution: { requests: requestsEvolution, missions: missionsEvolution },
     generatedAt: new Date().toISOString(),
   });
 });

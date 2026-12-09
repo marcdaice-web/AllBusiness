@@ -30,6 +30,8 @@ const schema = z.object({
   STORAGE_DIR: z.string().default('./storage'),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().default(60000),
   RATE_LIMIT_MAX: z.coerce.number().default(300),
+  // URL publique de l'interface (liens de vérification et QR des reçus).
+  PUBLIC_APP_URL: z.string().default('https://allbusiness.cg'),
   // Secrets HMAC des webhooks opérateurs (§9.5). En production ils sont OBLIGATOIRES :
   // sans secret, le webhook de l'opérateur est refusé (fail-closed).
   MTN_WEBHOOK_SECRET: z.string().default(''),
@@ -41,6 +43,9 @@ const schema = z.object({
   SENT_DM_WEBHOOK_SECRET: z.string().default(''),
   SENT_DM_TEMPLATE_NAME: z.string().default(''),
   SENT_DM_SENDER_ID: z.string().default(''),
+  // Authentification Google (OAuth 2.0) — Client ID Web application.
+  GOOGLE_CLIENT_ID: z.string().default(''),
+  GOOGLE_CLIENT_SECRET: z.string().default(''),
 });
 
 const parsed = schema.safeParse(process.env);

@@ -5,11 +5,13 @@ import { ArchiveRestore, History, Search, Trash2, X } from 'lucide-react';
 import {
   kycApi,
   missionsApi,
+  operationsApi,
   paymentsApi,
   receiptsApi,
   requestsApi,
   supportApi,
   type MissionDetail,
+  type OperationItem,
   type PaymentItem,
   type ReceiptItem,
   type RequestItem,
@@ -27,7 +29,7 @@ import {
   labelFor,
 } from './client-ui';
 
-type EntryType = 'demande' | 'mission' | 'validation' | 'paiement' | 'recu' | 'reclamation' | 'identification';
+type EntryType = 'demande' | 'mission' | 'validation' | 'paiement' | 'recu' | 'reclamation' | 'identification' | 'connexion';
 
 interface HistoryEntry {
   id: string;
@@ -48,6 +50,7 @@ const TYPE_LABEL: Record<EntryType, string> = {
   recu: 'Reçu',
   reclamation: 'Réclamation',
   identification: 'Identification',
+  connexion: 'Connexion',
 };
 
 const MONTHS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
@@ -89,13 +92,14 @@ export function ClientHistoryPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [reqRes, misRes, payRes, recRes, ticketRes, kycRes] = await Promise.all([
+      const [reqRes, misRes, payRes, recRes, ticketRes, kycRes, opsRes] = await Promise.all([
         requestsApi.list({ page: 1, pageSize: 100 }).catch(() => null),
         missionsApi.list({ page: 1, pageSize: 100 }).catch(() => null),
         paymentsApi.list({ page: 1, pageSize: 100 }).catch(() => null),
         receiptsApi.list({ page: 1, pageSize: 100 }).catch(() => null),
         supportApi.tickets({ pageSize: 100 }).catch(() => null),
         kycApi.me().catch(() => []),
+        operationsApi.list({ mode: 'all', pageSize: 100 } as never).catch(() => null),
       ]);
       const requests: RequestItem[] = reqRes ? (Array.isArray(reqRes) ? reqRes : reqRes.items ?? []) : [];
       const missions: MissionDetail[] = misRes ? (Array.isArray(misRes) ? misRes : misRes.items ?? []) : [];
@@ -103,6 +107,7 @@ export function ClientHistoryPage() {
       const receipts: ReceiptItem[] = recRes ? (Array.isArray(recRes) ? recRes : recRes.items ?? []) : [];
       const tickets: SupportTicket[] = ticketRes ? (Array.isArray(ticketRes) ? ticketRes : ticketRes.items ?? []) : [];
       const kycCases = Array.isArray(kycRes) ? kycRes : [];
+      const operations: OperationItem[] = opsRes ? (Array.isArray(opsRes?.items) ? opsRes.items : []) : [];
 
       const all: HistoryEntry[] = [];
       for (const r of requests) {
@@ -144,8 +149,8 @@ export function ClientHistoryPage() {
       for (const t of tickets) {
         all.push({
           id: `reclamation:${t.publicId}`, type: 'reclamation', nature: 'Réclamation',
-          description: t.subject, reference: t.reference ?? t.publicId,
-          status: t.status, date: t.createdAt, link: '/espace-client/reclamations',
+          description: t.subject, reference: t.reference ?? t.publicId ?? '',
+          status: t.status ?? '', date: t.createdAt, link: '/espace-client/reclamations',
         });
       }
       for (const k of kycCases) {
@@ -153,6 +158,15 @@ export function ClientHistoryPage() {
           id: `identification:${k.publicId}`, type: 'identification', nature: 'Dossier d’identification',
           description: `${k.publicId} · ${labelFor('kyc', k.status)}`, reference: k.publicId,
           status: k.status, date: k.updatedAt ?? k.decidedAt ?? new Date().toISOString(), link: '/espace-client/kyc',
+        });
+      }
+      for (const o of operations) {
+        if (!/^auth\./.test(o.action)) continue;
+        all.push({
+          id: `connexion:${o.id}`, type: 'connexion', nature: o.label || 'Connexion',
+          description: `${o.description || o.label || o.action}`,
+          reference: o.entityId || String(o.id), status: 'confirmed', date: o.createdAt,
+          link: undefined,
         });
       }
       all.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());

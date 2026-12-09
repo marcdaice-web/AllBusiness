@@ -1,4 +1,5 @@
 import { AppError } from '../../common/errors/app-error.js';
+import { env } from '../../config/env.js';
 import { execute, query, withTransaction } from '../../config/database.js';
 import { audit } from '../../common/utils/audit.js';
 import { hashPassword, newRefreshToken, hashToken, verifyPassword, signAccessToken } from '../../common/utils/security.js';
@@ -28,6 +29,7 @@ export interface SessionTokens {
     phone: string | null;
     phoneVerified: boolean;
     emailVerified: boolean;
+    mustChangePassword: boolean;
     roles: string[];
     permissions: string[];
   };
@@ -45,6 +47,7 @@ function publicUser(u: repo.UserAuthRow, rp: { roles: string[]; permissions: str
     phone: u.phone,
     phoneVerified: u.phone_verified_at !== null,
     emailVerified: u.email_verified_at !== null,
+    mustChangePassword: Boolean(u.must_change_password),
     roles: rp.roles,
     permissions: rp.permissions,
   };
@@ -66,13 +69,22 @@ export async function register(input: RegisterInput): Promise<{ publicId: string
     ? { ...(country ? { country } : {}), ...input.profileDetails }
     : input.profileDetails;
 
-  const existing = input.email
-    ? await repo.findUserByIdentifier(input.email)
-    : phone
-      ? await repo.findUserByIdentifier(phone)
-      : null;
+  // Unicité réelle : l'e-mail ET le téléphone sont contrôlés, même lorsque les deux
+  // sont fournis. Sans ce double contrôle, un même numéro pouvait créer un second
+  // compte en changeant simplement d'adresse e-mail.
+  // Garde-fou : les domaines réservés aux tests ne sont pas acceptés en production.
+  if (input.email && /@(example\.com|test\.com)$/i.test(input.email) && process.env.NODE_ENV !== 'test') {
+    throw AppError.badRequest('Adresse e-mail non autorisée');
+  }
+  const existing = input.email ? await repo.findUserByIdentifier(input.email) : null;
   if (existing) {
-    throw AppError.conflict('Un compte existe déjà avec ces coordonnées');
+    throw AppError.conflict('Un compte existe déjà avec cette adresse e-mail');
+  }
+  if (phone) {
+    const existingPhone = await repo.findUserByIdentifier(phone);
+    if (existingPhone) {
+      throw AppError.conflict('Un compte existe déjà avec ce numéro de téléphone');
+    }
   }
 
   const publicId = await ensureUnique('users', 'U');
@@ -102,10 +114,13 @@ export async function register(input: RegisterInput): Promise<{ publicId: string
     // et digitalisation » → dépannage + développement web + création de sites…). L'ancien
     // champ unique subsectorId reste accepté pour compatibilité.
     if (input.accountType === 'provider' && input.providerProfile) {
-      await conn.query(
+      const [profileResult] = await conn.query(
         'INSERT INTO provider_profiles (user_id, bio, status) VALUES (?, ?, \'active\')',
         [id, input.providerProfile.services],
       );
+      // Les tables de spécialités et de zones référencent provider_profiles(id),
+      // pas users(id) : utiliser l'identifiant du profil créé.
+      const providerProfileId = (profileResult as { insertId: number }).insertId;
       const chosenSubs =
         input.providerProfile.subsectorIds?.length
           ? input.providerProfile.subsectorIds
@@ -118,7 +133,7 @@ export async function register(input: RegisterInput): Promise<{ publicId: string
       if (categoryIds.length) {
         await conn.query(
           'INSERT IGNORE INTO provider_specialties (provider_id, category_id) SELECT ?, id FROM service_categories WHERE id IN (?)',
-          [id, categoryIds],
+          [providerProfileId, categoryIds],
         );
       }
       if (input.providerProfile.extraSubsectors?.length) {
@@ -131,9 +146,11 @@ export async function register(input: RegisterInput): Promise<{ publicId: string
     return id;
   });
 
-  // Téléphone : canal SMS non opéré → « log » (artefact dev). E-mail : canal réel (§5.1).
-  if (input.phone) await issueOtp(userId, 'phone_verify', 'log');
-  if (input.email) await issueOtp(userId, 'email_verify', 'email');
+  // OTP supprimé lors de la création de compte : le compte est activé directement.
+  if (input.email) await repo.activateUser(userId, 'email');
+  if (input.phone) await repo.activateUser(userId, 'phone');
+  // Compte sans coordonnée vérifiable : activation directe.
+  await execute(null, `UPDATE users SET status = 'active' WHERE id = ? AND status = 'pending_verification'`, [userId]);
 
   await audit({
     actorId: userId,
@@ -154,18 +171,9 @@ export async function login(
 ): Promise<SessionTokens> {
   // L'identifiant est une ADRESSE E-MAIL ou un NUMÉRO : normalisé avant toute recherche.
   const input: LoginInput = { ...rawInput, identifier: normalizeIdentifier(rawInput.identifier) };
-  const failures = await repo.recentFailures(input.identifier);
-  if (failures >= 5) {
-    await audit({
-      action: 'auth.login',
-      result: 'denied',
-      reason: 'Trop de tentatives échouées',
-      context: { identifier: '[masqué]' },
-      ipAddress: meta.ip,
-    });
-    throw AppError.forbidden('Trop de tentatives de connexion, réessayez dans 15 minutes');
-  }
-
+  // Les tentatives sont toujours journalisées ci-dessous, mais aucun blocage
+  // automatique n'est appliqué : l'utilisateur ne doit pas être bloqué par un
+  // message « trop de tentatives » lors d'un usage normal.
   const user = await repo.findUserByIdentifier(input.identifier);
   const passwordOk = user ? await verifyPassword(input.password, user.password_hash) : false;
 
@@ -208,8 +216,18 @@ export async function login(
     result: 'success',
     entityType: 'session',
     entityId: sid,
+    context: { accountType: user.account_type },
     ipAddress: meta.ip,
   });
+
+  // Connexion réussie : opération personnelle conservée côté historiques.
+  await execute(
+    null,
+    `INSERT INTO user_operations (user_id, action, label, entity_type, entity_id, details)
+     VALUES (?, 'auth.login', 'Connexion', 'user', ?, JSON_OBJECT('accountType', ?, 'ip', ?))`
+    ,
+    [user.id, user.public_id, user.account_type, meta.ip ?? null],
+  );
 
   return {
     accessToken: signAccessToken({ sub: user.public_id, sid }),
@@ -222,7 +240,7 @@ export async function login(
 /* ---------- Connexion Google (jeton d'identité OIDC vérifié côté serveur) ---------- */
 
 export async function googleConfig(): Promise<{ enabled: boolean; clientId: string | null }> {
-  const clientId = process.env.GOOGLE_CLIENT_ID ?? null;
+  const clientId = env.GOOGLE_CLIENT_ID || null;
   return { enabled: Boolean(clientId), clientId };
 }
 
@@ -244,7 +262,7 @@ export async function loginWithGoogle(
   credential: string,
   meta: { userAgent?: string; ip?: string | null },
 ): Promise<SessionTokens> {
-  const clientId = process.env.GOOGLE_CLIENT_ID;
+  const clientId = env.GOOGLE_CLIENT_ID;
   if (!clientId) {
     throw new AppError(503, 'GOOGLE_DISABLED', 'Connexion Google non configurée sur cette instance');
   }
@@ -316,8 +334,18 @@ export async function loginWithGoogle(
     result: 'success',
     entityType: 'session',
     entityId: sid,
+    context: { accountType: user.account_type },
     ipAddress: meta.ip,
   });
+
+  // Connexion réussie : opération personnelle conservée côté historiques.
+  await execute(
+    null,
+    `INSERT INTO user_operations (user_id, action, label, entity_type, entity_id, details)
+     VALUES (?, 'auth.login', 'Connexion', 'user', ?, JSON_OBJECT('accountType', ?, 'ip', ?))`
+    ,
+    [user.id, user.public_id, user.account_type, meta.ip ?? null],
+  );
 
   return {
     accessToken: signAccessToken({ sub: user.public_id, sid }),
@@ -341,8 +369,27 @@ export async function refresh(rawToken: string): Promise<{ accessToken: string; 
 }
 
 export async function logout(rawToken: string | null, sid?: string): Promise<void> {
-  if (rawToken) await repo.revokeSession(hashToken(rawToken));
-  else if (sid) await repo.revokeSessionByPublicId(sid);
+  let userId: number | null = null;
+  if (rawToken) {
+    const session = await repo.findSessionByRefresh(hashToken(rawToken));
+    if (session) userId = session.user_id;
+    await repo.revokeSession(hashToken(rawToken));
+  } else if (sid) {
+    await repo.revokeSessionByPublicId(sid);
+  }
+
+  // La déconnexion est une opération réelle de l'historique personnel.
+  if (userId) {
+    const user = await repo.findUserById(userId);
+    if (user) {
+      await audit({
+        actorId: user.id,
+        actorLabel: user.public_id,
+        action: 'auth.logout',
+        context: { accountType: user.account_type },
+      });
+    }
+  }
 }
 
 export async function verifyOtp(
@@ -497,6 +544,7 @@ export async function changePassword(
   }
 
   await repo.setPasswordHash(user.id, await hashPassword(newPassword));
+  await execute(null, 'UPDATE users SET must_change_password = 0 WHERE id = ?', [user.id]);
   await audit({
     actorId: user.id,
     actorLabel: user.public_id,

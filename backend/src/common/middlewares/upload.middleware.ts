@@ -68,4 +68,48 @@ export const productImageUpload = multer({
   },
 });
 
+/** Pièces jointes de messagerie : images, PDF et fichiers audio (15 Mo maxi). */
+const CHAT_MIME = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'application/pdf',
+  'audio/webm',
+  'audio/ogg',
+  'audio/mpeg',
+  'audio/mp4',
+  'audio/x-m4a',
+  'audio/wav',
+  'audio/x-wav',
+]);
+export const chatUpload = multer({
+  storage,
+  limits: { fileSize: 15 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    // Un enregistrement vocal navigateur arrive en « audio/webm;codecs=opus » :
+    // les paramètres de codec ne font pas partie du type MIME et faisaient
+    // échouer l'envoi alors que la note vocale semblait prête côté expéditeur.
+    const mime = file.mimetype.split(';')[0].trim().toLowerCase();
+    if (!CHAT_MIME.has(mime)) {
+      cb(AppError.validation('Type de pièce jointe non autorisé (image, PDF ou audio)'));
+      return;
+    }
+    file.mimetype = mime;
+    cb(null, true);
+  },
+});
+
+/** Photo d'un modèle d'ordre de mission : transcrite en document Word/PDF (5 Mo maxi). */
+export const templateImageUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    if (!IMAGE_MIME.has(file.mimetype)) {
+      cb(AppError.validation('Le modèle importé doit être une image PNG, JPEG ou WebP'));
+      return;
+    }
+    cb(null, true);
+  },
+});
+
 export { PRIVATE_STORAGE };

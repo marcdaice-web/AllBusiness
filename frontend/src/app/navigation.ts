@@ -15,6 +15,8 @@ export interface NavItem {
   permissions?: string[];
   /** Pastille « nouveauté » affichée à droite du libellé (module récentement ajouté). */
   badge?: string;
+  /** Correspondance exacte de la route : empêche la ligne active de rester sur la racine. */
+  end?: boolean;
 }
 
 export interface NavGroup {
@@ -61,100 +63,67 @@ export const ACTOR_NAV: Record<string, NavGroup[]> = {
     },
   ],
 
-  /* 4.3 Client entreprise : demandes, missions, KYC, finances, reçus, échanges */
+  /* 4.3 Client entreprise : sidebar unique dans l'ordre impos� par la consigne. */
   client_company: [
     {
       label: '',
       items: [
-        DASHBOARD,
-        { to: '/profil', label: 'Informations de l\u2019entreprise', icon: '' },
-        { to: '/kyc', label: 'Vérification KYC & documents', icon: '', permissions: ['kyc.submit', 'kyc.view_own'] },
-      ],
-    },
-    {
-      label: 'Activité',
-      items: [
-        { to: '/prestataires', label: 'Trouver un prestataire', icon: '', permissions: ['provider.search'] },
-        { to: '/demandes', label: 'Demandes de services', icon: '', permissions: ['request.create', 'request.view_own', 'request.view_all'] },
-        { to: '/missions', label: 'Missions', icon: '', permissions: ['mission.view_own', 'mission.view_all'] },
-        { to: '/ordres-mission', label: 'Ordres de mission', icon: '', permissions: ['mission.view_own', 'mission.view_all'] },
-      ],
-    },
-    {
-      label: 'Finances',
-      items: [
-        { to: '/paiements', label: 'Paiements & conditions', icon: '', permissions: ['payment.view_own', 'payment.view_all'] },
-        { to: '/recus', label: 'Documents & reçus', icon: '', permissions: ['receipt.view_own', 'receipt.view_all'] },
-        { to: '/historique-operations', label: 'Soldes & historique financier', icon: '' },
-      ],
-    },
-    {
-      label: 'Suivi',
-      items: [
-        { to: '/messages', label: 'Messagerie', icon: '', permissions: ['message.participate'] },
-        { to: '/support', label: 'Réclamations', icon: '', permissions: ['ticket.create', 'ticket.handle'] },
-        { to: '/notifications', label: 'Notifications', icon: '' },
-        { to: '/parametres-compte', label: 'Paramètres', icon: '' },
+        { to: '/espace-entreprise/tableau-de-bord', label: 'Tableau de bord', icon: '', permissions: ['dashboard.operational', 'dashboard.financial'] },
+        { to: '/espace-entreprise/prestataires', label: 'Trouver un prestataire', icon: '', permissions: ['provider.search'] },
+        { to: '/espace-entreprise/demandes', label: 'Demandes de service', icon: '', permissions: ['request.create', 'request.view_own', 'request.view_all'] },
+        { to: '/espace-entreprise/missions', label: 'Mes missions', icon: '', permissions: ['mission.view_own', 'mission.view_all'] },
+        { to: '/espace-entreprise/paiements', label: 'Paiements et conditions', icon: '', permissions: ['payment.view_own', 'payment.view_all'] },
+        { to: '/espace-entreprise/recus', label: 'Mes reçus', icon: '', permissions: ['receipt.view_own', 'receipt.view_all'] },
+        { to: '/espace-entreprise/messages', label: 'Messagerie', icon: '', permissions: ['message.participate'] },
+        { to: '/espace-entreprise/reclamations', label: 'Réclamations', icon: '', permissions: ['ticket.create', 'ticket.handle'] },
+        { to: '/espace-entreprise/historique', label: 'Historique', icon: '' },
+        { to: '/espace-entreprise/profil', label: 'Profil de l’entreprise', icon: '' },
+        { to: '/espace-entreprise/kyc', label: 'Identification KYC', icon: '', permissions: ['kyc.submit', 'kyc.view_own'] },
+        { to: '/espace-entreprise/parametres', label: 'Paramètres', icon: '' },
       ],
     },
   ],
 
-  /* 4.5 Prestataire : profil, missions (ordre, acceptation, exécution, preuves),
-     KYC, paiements reçus / commissions, reçus, échanges. Aucune demande client. */
+  /* 4.5 Prestataire — navigation imposée (8 rubriques, sans recherche ni
+     candidature : les missions sont attribuées par le responsable des opérations). */
   provider: [
-    { label: '', items: [DASHBOARD] },
     {
-      label: 'Mon activité',
+      label: '',
       items: [
-        { to: '/profil', label: 'Profil professionnel', icon: '' },
-        { to: '/kyc', label: 'Vérification KYC', icon: '', permissions: ['kyc.submit', 'kyc.view_own'] },
-        { to: '/missions', label: 'Missions reçues', icon: '', permissions: ['mission.view_own', 'mission.view_all'] },
-        { to: '/ordres-mission', label: 'Ordres de mission', icon: '', permissions: ['mission.view_own', 'mission.view_all'] },
-      ],
-    },
-    {
-      label: 'Finances',
-      items: [
-        { to: '/paiements', label: 'Paiements reçus', icon: '', permissions: ['payment.view_own', 'payment.view_all'] },
-        { to: '/reversements', label: 'Commissions & reversements', icon: '', permissions: ['payout.view_own', 'payout.view_all'] },
-        { to: '/recus', label: 'Reçus', icon: '', permissions: ['receipt.view_own', 'receipt.view_all'] },
-      ],
-    },
-    {
-      label: 'Suivi',
-      items: [
+        { to: '/dashboard', label: 'Tableau de bord', icon: '', permissions: ['dashboard.operational', 'dashboard.financial'] },
+        { to: '/missions', label: 'Mes missions', icon: '', permissions: ['mission.view_own', 'mission.view_all'] },
+        { to: '/reversements', label: 'Rémunérations et reversements', icon: '', permissions: ['payout.view_own', 'payout.view_all'] },
+        { to: '/support', label: 'Incidents et assistance', icon: '', permissions: ['ticket.create', 'ticket.handle'] },
         { to: '/messages', label: 'Messagerie', icon: '', permissions: ['message.participate'] },
-        { to: '/historique-missions', label: 'Historique des missions', icon: '' },
-        { to: '/support', label: 'Réclamations', icon: '', permissions: ['ticket.create', 'ticket.handle'] },
-        { to: '/notifications', label: 'Notifications', icon: '' },
+        { to: '/historique-missions', label: 'Historique', icon: '' },
+        { to: '/profil', label: 'Mon profil', icon: '' },
+        { to: '/kyc', label: 'Mon identification (KYC)', icon: '', permissions: ['kyc.submit', 'kyc.view_own'] },
         { to: '/parametres-compte', label: 'Paramètres', icon: '' },
       ],
     },
   ],
 
-  /* Vendeur -- publication et promotion de SES produits, encaissements, reçus. */
+  /* Vendeur -- espace dédié /vendeur. */
   vendeur: [
-    { label: '', items: [DASHBOARD] },
     {
-      label: 'Mon commerce',
+      label: '',
       items: [
-        { to: '/mes-produits', label: 'Produits & services', icon: '', permissions: ['product.manage_own'] },
-        { to: '/mes-produits?nouveau=1', label: 'Publier une offre', icon: '', permissions: ['product.manage_own'] },
-        { to: '/commandes', label: 'Commandes clients', icon: '', permissions: ['message.participate'] },
-        { to: '/ventes', label: 'Ventes & commissions', icon: '', permissions: ['sale.view_own'] },
-        { to: '/publicites', label: 'Publicités & promos', icon: '', permissions: ['ad.manage_own'], badge: 'Nouveau' },
-        { to: '/commandes?historique=1', label: 'Historique des commandes', icon: '', permissions: ['message.participate'] },
+        { to: '/vendeur', label: 'Tableau de bord', icon: '', end: true },
+        { to: '/vendeur/products', label: 'Mes produits', icon: '', permissions: ['product.manage_own'] },
+        { to: '/vendeur/orders', label: 'Mes commandes', icon: '' },
+        { to: '/vendeur/sales', label: 'Mes ventes', icon: '', permissions: ['sale.view_own'] },
+        { to: '/vendeur/commissions', label: 'Commissions et ventes', icon: '', permissions: ['sale.view_own'] },
+        { to: '/vendeur/revenue', label: 'Revenus et reversements', icon: '' },
+        { to: '/vendeur/messages', label: 'Messagerie', icon: '', permissions: ['message.participate'] },
+        { to: '/vendeur/reviews', label: 'Avis clients', icon: '' },
+        { to: '/vendeur/history', label: 'Historique', icon: '' },
       ],
     },
     {
-      label: 'Suivi',
+      label: 'Mon compte',
       items: [
-        { to: '/paiements', label: 'Revenus & transactions', icon: '', permissions: ['payment.view_own', 'payment.view_all'] },
-        { to: '/recus', label: 'Reçus', icon: '', permissions: ['receipt.view_own', 'receipt.view_all'] },
-        { to: '/messages', label: 'Messagerie clients', icon: '', permissions: ['message.participate'] },
-        { to: '/notifications', label: 'Notifications', icon: '' },
-        { to: '/profil', label: 'Profil vendeur', icon: '' },
-        { to: '/parametres-compte', label: 'Paramètres', icon: '' },
+        { to: '/vendeur/profile', label: 'Mon profil', icon: '' },
+        { to: '/vendeur/settings', label: 'Paramètres', icon: '' },
       ],
     },
   ],
@@ -262,58 +231,43 @@ export const ACTOR_NAV: Record<string, NavGroup[]> = {
   /* 4.11 Responsable financier / second valideur : examine et valide (ou rejette
      avec motif) les opérations au-dessus du seuil (R4), jamais créateur. */
   finance_validator: [
-    { label: 'Tableau de bord', items: [DASHBOARD] },
+    { label: 'Tableau de bord', items: [{ to: '/espace-finance/tableau-de-bord', label: 'Tableau de bord', icon: '', permissions: ['dashboard.financial'] }] },
     {
       label: 'Validations',
       items: [
-        { to: '/paiements', label: 'Opérations à valider', icon: '', permissions: ['payment.validate'] },
-        { to: '/reversements', label: 'Reversements à valider', icon: '', permissions: ['payout.validate'] },
+        { to: '/espace-finance/operations-a-valider', label: 'Opérations à valider', icon: '', permissions: ['payment.validate'] },
+        { to: '/espace-finance/reversements', label: 'Reversements à valider', icon: '', permissions: ['payout.validate'] },
       ],
     },
     {
       label: 'Trésorerie',
       items: [
-        { to: '/finance', label: 'Trésorerie, soldes & rapprochements', icon: '', permissions: ['finance.balances'] },
-        { to: '/ventes', label: 'Ventes & commissions vendeurs', icon: '', permissions: ['sale.view_all'] },
-        { to: '/messages', label: 'Messagerie', icon: '', permissions: ['message.participate'] },
-        { to: '/historique-operations', label: 'Historique des opérations', icon: '' },
+        { to: '/espace-finance/tresorerie', label: 'Trésorerie globale', icon: '', permissions: ['finance.balances'] },
+        { to: '/espace-finance/soldes-rapprochement', label: 'Soldes et rapprochement', icon: '', permissions: ['finance.reconcile'] },
+        { to: '/espace-finance/ventes-commissions', label: 'Ventes et commissions vendeurs', icon: '', permissions: ['sale.view_all'] },
+        { to: '/espace-finance/messages', label: 'Messagerie', icon: '', permissions: ['message.participate'] },
+        { to: '/espace-finance/historique-operations', label: 'Historique', icon: '' },
+        { to: '/espace-finance/profil', label: 'Mon profil', icon: '' },
+        { to: '/espace-finance/parametres', label: 'Paramètres', icon: '' },
       ],
     },
   ],
 
-  /* 4.13 Administrateur principal : comptes internes, rôles et permissions,
-     journaux d'activité, paramètres fonctionnels, secteurs, statistiques globales
-     et supervision des modules. Aucune fonctionnalité de client (recherche de
-     prestataire, demandes personnelles, catalogue public, finances courantes). */
+  /* 4.13 Administrateur principal — dix rubriques, dans l'ordre imposé (consigne). */
   admin: [
     {
       label: '',
       items: [
-        DASHBOARD,
-        { to: '/simulations', label: 'Scénarios de simulation', icon: '', permissions: ['users.manage'], badge: 'Nouveau' },
-      ],
-    },
-    {
-      label: 'Administration',
-      items: [
-        { to: '/utilisateur', label: 'Comptes internes & rôles', icon: '', permissions: ['users.manage'] },
-        { to: '/catalogue', label: 'Secteurs & sous-secteurs', icon: '', permissions: ['catalog.admin'] },
-        { to: '/parametres', label: 'Paramètres métier & sécurité', icon: '', permissions: ['settings.manage'] },
-        { to: '/audit', label: "Journaux d'activité", icon: '', permissions: ['audit.view'] },
-        { to: '/historique-operations', label: 'Historique des opérations', icon: '' },
-      ],
-    },
-    {
-      label: 'Supervision des modules',
-      items: [
-        { to: '/kyc', label: 'Vérification KYC', icon: '', permissions: ['kyc.view_queue', 'kyc.review'] },
-        { to: '/publications', label: 'Publications à valider', icon: '', permissions: ['product.review'] },
-        { to: '/ventes', label: 'Ventes & commissions vendeurs', icon: '', permissions: ['sale.view_all'] },
-        { to: '/modele-ordre-mission', label: 'Modèle d’ordre de mission', icon: '', permissions: ['mission.manage_template'] },
-        { to: '/publicites', label: 'Publicités', icon: '', permissions: ['ad.review'], badge: 'Nouveau' },
-        { to: '/prestataires', label: 'Annuaire des prestataires', icon: '', permissions: ['provider.search', 'provider.view_all'] },
-        { to: '/messages', label: 'Messagerie des dossiers', icon: '', permissions: ['message.participate'] },
-        { to: '/messagerie', label: 'Console SMS / WhatsApp', icon: '', permissions: ['notification.manage'] },
+        { to: '/dashboard', label: 'Tableau de bord', icon: '', permissions: ['dashboard.operational'] },
+        { to: '/utilisateur', label: 'Gestion des comptes', icon: '', permissions: ['users.manage'] },
+        { to: '/catalogue', label: 'Secteurs et sous-secteurs', icon: '', permissions: ['catalog.admin'] },
+        { to: '/kyc-administrateur', label: 'Vérification KYC', icon: '', permissions: ['kyc.review', 'users.manage'] },
+        { to: '/publications', label: 'Publications et publicités', icon: '', permissions: ['product.review', 'ad.review'] },
+        { to: '/sanctions', label: 'Gestion des sanctions', icon: '', permissions: ['users.manage'] },
+        { to: '/messages', label: 'Messagerie', icon: '', permissions: ['message.participate'] },
+        { to: '/historique-administrateur', label: 'Historique', icon: '', permissions: ['audit.view', 'users.manage'] },
+        { to: '/profil', label: 'Mon profil', icon: '' },
+        { to: '/parametres-compte', label: 'Paramètres', icon: '' },
       ],
     },
   ],
@@ -375,7 +329,10 @@ export function navForRoles(roles: string[], permissions: string[]): NavGroup[] 
 
   // « Mon compte » (profil + paramètres, 5.2) : un SEUL groupe, toujours en dernier,
   // et jamais dupliqué avec les entrées propres à un acteur.
-  const accountItems = ACCOUNT_GROUP.items.filter((item) => !seenPaths.has(item.to));
-  if (accountItems.length > 0) visible.push({ ...ACCOUNT_GROUP, items: accountItems });
+  const hasAccountGroup = visible.some((g) => g.label === 'Mon compte');
+  if (!hasAccountGroup) {
+    const accountItems = ACCOUNT_GROUP.items.filter((item) => !seenPaths.has(item.to));
+    if (accountItems.length > 0) visible.push({ ...ACCOUNT_GROUP, items: accountItems });
+  }
   return visible;
 }

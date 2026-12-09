@@ -23,6 +23,8 @@ import { messagingRouter } from '../modules/messaging/messaging.routes.js';
 import { adsRouter } from '../modules/ads/ads.routes.js';
 import { simulationsRouter } from '../modules/simulations/simulations.routes.js';
 import { operationsRouter } from '../modules/operations/operations.routes.js';
+import { assistantRouter } from '../modules/assistant/assistant.routes.js';
+import { adminRouter } from '../modules/admin/admin.routes.js';
 
 export const apiRouter = Router();
 
@@ -51,3 +53,5 @@ apiRouter.use('/messaging', messagingRouter);
 apiRouter.use('/ads', adsRouter);
 apiRouter.use('/simulations', simulationsRouter);
 apiRouter.use('/operations', operationsRouter);
+apiRouter.use('/assistant', assistantRouter);
+apiRouter.use('/admin', adminRouter);

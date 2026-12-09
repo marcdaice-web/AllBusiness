@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#b91c1c" />
+  <title>All Business — Prototype interactif</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="api.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="demo-ribbon">PROTOTYPE INTERACTIF · DONNÉES DE DÉMONSTRATION</div>
+  <header class="site-header">
+    <a class="brand" href="#accueil" aria-label="All Business - Accueil" data-nav="home">
+      <span class="brand-mark">AB</span>
+      <span class="brand-name">ALL <b>BUSINESS</b><small>La mise en relation, autrement</small></span>
+    </a>
+    <button class="mobile-menu-button" id="mobileMenuButton" aria-label="Ouvrir le menu">☰</button>
+    <nav class="main-nav" id="mainNav">
+      <a href="#accueil" data-nav="home" class="active">Accueil</a>
+      <a href="#prestataires" data-nav="providers">Prestataires</a>
+      <a href="#fonctionnement" data-section="fonctionnement">Comment ça marche</a>
+      <a href="#secteurs" data-section="secteurs">Secteurs</a>
+      <a href="#promotions" data-section="promotions">Promotions</a>
+    </nav>
+    <div class="header-actions">
+      <button class="btn btn-quiet" data-action="login">Se connecter</button>
+      <button class="btn btn-primary" data-action="register-start">Créer un compte</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="homeView" class="view active-view">
+      <section class="hero section-wrap" id="accueil">
+        <div class="hero-copy">
+          <span class="eyebrow"><span class="eyebrow-dot"></span> Votre partenaire de confiance</span>
+          <h1>Les bonnes compétences.<br><em>Au bon moment.</em></h1>
+          <p>All Business facilite la mise en relation entre particuliers, entreprises et professionnels. Décrivez votre besoin, découvrez les compétences disponibles et confiez votre demande à notre équipe.</p>
+          <div class="hero-actions">
+            <button class="btn btn-primary btn-large" data-action="register-start">Créer un compte <span>→</span></button>
+            <button class="btn btn-outline btn-large" data-nav="providers">Découvrir les prestataires</button>
+          </div>
+          <div class="hero-trust"><span class="trust-avatars"><i>AB</i><i>+</i><i>✓</i></span><span>Des professionnels et des services réunis sur une même plateforme.</span></div>
+        </div>
+        <div class="hero-visual">
+          <img class="hero-main-image" src="https://images.unsplash.com/photo-1521737711867-e3b97375f902?auto=format&fit=crop&w=1100&q=85" alt="Équipe de professionnels en collaboration" />
+          <div class="floating-card floating-top"><span class="floating-icon">✓</span><span><b>Une demande encadrée</b><small>De la demande au suivi</small></span></div>
+          <div class="floating-card floating-bottom"><span class="mini-avatar">AB</span><span><b>Un réseau de compétences</b><small>Plusieurs secteurs d'activité</small></span></div>
+          <div class="hero-decoration"></div>
+        </div>
+      </section>
+
+      <section class="section-wrap provider-section" id="prestatairesAccueil">
+        <div class="section-heading">
+          <div><span class="eyebrow">TROUVER UN PROFESSIONNEL</span><h2>Découvrez les professionnels <em>disponibles</em></h2><p>Explorez les profils, les spécialités et les réalisations des prestataires présents sur All Business.</p></div>
+          <button class="text-link" data-nav="providers">Découvrir tous les prestataires <span>→</span></button>
+        </div>
+        <div class="provider-grid" id="featuredProviders"></div>
+      </section>
+
+      <section class="process-section" id="fonctionnement">
+        <div class="section-wrap">
+          <div class="section-heading centered"><div><span class="eyebrow">SIMPLE ET ACCOMPAGNÉ</span><h2>Comment fonctionne <em>All Business ?</em></h2><p>Un parcours organisé pour faciliter vos demandes et assurer le suivi de vos prestations.</p></div></div>
+          <div class="process-grid">
+            <article class="process-card"><span class="step-number">01</span><div class="process-icon">⌕</div><h3>Décrivez votre besoin</h3><p>Présentez votre besoin et transmettez les informations utiles à votre demande.</p></article>
+            <article class="process-card"><span class="step-number">02</span><div class="process-icon">▤</div><h3>L'équipe prépare la mission</h3><p>All Business vérifie votre dossier et organise la prise en charge.</p></article>
+            <article class="process-card"><span class="step-number">03</span><div class="process-icon">↗</div><h3>La mission démarre</h3><p>Le prestataire est mobilisé et les étapes de la mission sont suivies.</p></article>
+            <article class="process-card"><span class="step-number">04</span><div class="process-icon">✓</div><h3>Confirmation reçue</h3><p>Vous êtes informé de l'avancement et de la clôture de votre demande.</p></article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section-wrap sectors-section" id="secteurs">
+        <div class="section-heading"><div><span class="eyebrow">NOS DOMAINES D'ACTIVITÉ</span><h2>Découvrez nos secteurs <em>d'activité</em></h2><p>All Business réunit des professionnels de différents secteurs pour répondre à vos besoins.</p></div></div>
+        <div class="sector-grid">
+          <button class="sector-card" data-sector="Bâtiment"><img src="https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=900&q=80" alt="Chantier de construction"><span class="sector-overlay"></span><span class="sector-content"><small>01</small><b>Bâtiment</b><span>Construction, rénovation et maintenance</span></span></button>
+          <button class="sector-card" data-sector="Informatique"><img src="https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=900&q=80" alt="Équipement informatique"><span class="sector-overlay"></span><span class="sector-content"><small>02</small><b>Informatique</b><span>Technologie, assistance et développement</span></span></button>
+          <button class="sector-card" data-sector="Transport"><img src="https://images.unsplash.com/photo-1519003722824-194d4455a60c?auto=format&fit=crop&w=900&q=80" alt="Transport et logistique"><span class="sector-overlay"></span><span class="sector-content"><small>03</small><b>Transport</b><span>Déplacement, livraison et logistique</span></span></button>
+          <button class="sector-card" data-sector="Santé"><img src="https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=900&q=80" alt="Professionnel de santé"><span class="sector-overlay"></span><span class="sector-content"><small>04</small><b>Santé</b><span>Services et accompagnement spécialisé</span></span></button>
+        </div>
+      </section>
+
+      <section class="promotion-section" id="promotions">
+        <div class="section-wrap">
+          <div class="section-heading"><div><span class="eyebrow">BOUTIQUE ET ANNONCES</span><h2>Espace <em>promotion</em></h2><p>Découvrez les produits et offres publiés par les vendeurs sur All Business.</p></div><button class="text-link" data-action="all-promotions">Voir toutes les annonces <span>→</span></button></div>
+          <div class="promotion-toolbar"><div class="filter-pills" id="homePromotionFilters"><button class="filter-pill selected" data-promo-filter="Tous">Tous</button><button class="filter-pill" data-promo-filter="Électronique">Électronique</button><button class="filter-pill" data-promo-filter="Maison">Maison</button><button class="filter-pill" data-promo-filter="Équipement">Équipement</button></div><label class="search-mini"><span>⌕</span><input id="homeProductSearch" type="search" placeholder="Rechercher un produit" /></label></div>
+          <div class="product-grid" id="featuredProducts"></div>
+        </div>
+      </section>
+
+      <section class="join-section section-wrap" id="rejoindre">
+        <div class="join-heading"><span class="eyebrow">REJOIGNEZ-NOUS</span><h2>Choisissez votre profil pour accéder à l'espace adapté.</h2><p>Que vous recherchiez un service, proposiez vos compétences ou souhaitiez développer votre activité, All Business vous accompagne.</p></div>
+        <div class="role-grid">
+          <article class="role-card"><div class="role-art role-client"><span>01</span><b>⌂</b></div><div class="role-card-copy"><h3>Client particulier</h3><p>Je cherche un professionnel. Faites-vous accompagner dans la réalisation de vos besoins.</p><button class="role-link" data-role="particulier">Créer mon espace <span>→</span></button></div></article>
+          <article class="role-card"><div class="role-art role-provider"><span>02</span><b>✦</b></div><div class="role-card-copy"><h3>Prestataire</h3><p>Je propose mes services. Présentez vos compétences et recevez des demandes de mission.</p><button class="role-link" data-role="prestataire">Devenir prestataire <span>→</span></button></div></article>
+          <article class="role-card"><div class="role-art role-company"><span>03</span><b>▦</b></div><div class="role-card-copy"><h3>Client entreprise</h3><p>Je gère les besoins de mon entreprise avec des demandes et un suivi centralisés.</p><button class="role-link" data-role="entreprise">Créer un compte entreprise <span>→</span></button></div></article>
+          <article class="role-card"><div class="role-art role-seller"><span>04</span><b>◇</b></div><div class="role-card-copy"><h3>Vendeur</h3><p>Je vends mes produits. Présentez vos articles, recevez des commandes et suivez votre activité.</p><button class="role-link" data-role="vendeur">Devenir vendeur <span>→</span></button></div></article>
+        </div>
+      </section>
+    </section>
+
+    <section id="providersView" class="view page-view">
+      <div class="page-banner"><div class="section-wrap"><button class="back-link" data-action="back">← Retour à l'accueil</button><span class="eyebrow">ANNUAIRE PROFESSIONNEL</span><h1>Trouvez le professionnel <em>adapté à votre besoin</em></h1><p>Découvrez les profils et les compétences des prestataires inscrits sur All Business.</p></div></div>
+      <div class="section-wrap listing-wrap"><div class="listing-tools"><label class="search-field"><span>⌕</span><input type="search" id="providerSearch" placeholder="Nom, métier, spécialité ou entreprise" /></label><label class="select-field"><span>Ville</span><select id="providerCity"><option value="Toutes">Toutes les villes</option><option>Brazzaville</option><option>Pointe-Noire</option><option>Dolisie</option></select></label><label class="select-field"><span>Secteur</span><select id="providerSector"><option value="Tous">Tous les secteurs</option><option>Bâtiment</option><option>Informatique</option><option>Transport</option><option>Santé</option></select></label></div><div class="results-line"><b id="providerResultCount">Prestataires disponibles</b><span>Profils publics</span></div><div class="provider-grid provider-grid-list" id="allProviders"></div><div class="empty-state hidden" id="providerEmpty">Aucun prestataire ne correspond à ces critères.</div></div>
+    </section>
+
+    <section id="profileView" class="view page-view">
+      <div class="section-wrap profile-wrap"><button class="back-link" data-action="back">← Retour à l'annuaire</button><div id="providerProfile"></div></div>
+    </section>
+
+    <section id="authView" class="view page-view auth-page">
+      <div class="auth-backdrop"></div><div class="auth-layout"><div class="auth-aside"><a class="brand brand-light" href="#accueil" data-nav="home"><span class="brand-mark">AB</span><span class="brand-name">ALL <b>BUSINESS</b><small>La mise en relation, autrement</small></span></a><span class="eyebrow">VOTRE ESPACE ALL BUSINESS</span><h2 id="authAsideTitle">Votre projet commence ici.</h2><p id="authAsideText">Créez votre compte pour transmettre votre demande et bénéficier de l'accompagnement All Business.</p><div class="auth-aside-note">Un parcours simple, un interlocuteur et un suivi organisé.</div></div><div class="auth-panel"><button class="back-link" data-action="back">← Retour</button><div id="authContent"></div></div></div>
+    </section>
+
+    <section id="promotionsView" class="view page-view">
+      <div class="page-banner"><div class="section-wrap"><button class="back-link" data-action="back">← Retour à l'accueil</button><span class="eyebrow">BOUTIQUE ET ANNONCES</span><h1>Découvrez les offres <em>All Business</em></h1><p>Explorez les annonces et produits publiés par les vendeurs.</p></div></div>
+      <div class="section-wrap listing-wrap"><div class="listing-tools"><label class="search-field"><span>⌕</span><input id="allProductSearch" type="search" placeholder="Rechercher un produit" /></label><label class="select-field"><span>Catégorie</span><select id="productCategory"><option value="Tous">Toutes les catégories</option><option>Électronique</option><option>Maison</option><option>Équipement</option></select></label></div><div class="results-line"><b id="productResultCount">Annonces disponibles</b><span>Publications des vendeurs</span></div><div class="product-grid" id="allProducts"></div></div>
+    </section>
+  </main>
+
+  <footer class="site-footer"><div class="section-wrap footer-inner"><a class="brand brand-light" href="#accueil" data-nav="home"><span class="brand-mark">AB</span><span class="brand-name">ALL <b>BUSINESS</b><small>La mise en relation, autrement</small></span></a><p>Une plateforme pour découvrir des compétences, présenter des services et organiser des prestations.</p><span class="footer-copy">© 2026 All Business · Prototype de validation</span></div></footer>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

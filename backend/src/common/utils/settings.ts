@@ -82,6 +82,7 @@ const ALLOWED_KEYS = new Set([
   'company.currency',
   'company.timezone',
   'company.locale',
+  'company.logo',
   'commission_rate_pct',
   'dual_validation_threshold',
   'deposit_required_pct',
@@ -93,6 +94,11 @@ const ALLOWED_KEYS = new Set([
   'kyc.company_documents',
   'receipt.footer',
   'provider.eligibility.require_kyc',
+  'ads.pricing',
+  'mtn_money_number',
+  'airtel_money_number',
+  'payment_instructions',
+  'tracking.config',
 ]);
 
 /**

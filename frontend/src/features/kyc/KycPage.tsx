@@ -1,30 +1,10 @@
-import { useState, useEffect } from 'react';
-import { useParams } from 'react-router-dom';
-
-type KycDoc = {
-  id: string;
-  fileName?: string | null;
-  lastPageUrl?: string | null;
-  documentType?: string | null;
-  status?: string | null;
-};
+import { useAuth } from '../../auth/AuthContext';
+import { ClientKycPage } from '../client-particulier/ClientKycPage';
 
 export function KycPage() {
-  const { id } = useParams<{ id?: string }>();
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    setLoading(false);
-  }, []);
-
-  if (loading) {
-    return <div className="kyc-page"><h1 className="page-title">KYC</h1><div className="empty-state">Chargement…</div></div>;
-  }
-
-  return (
-    <div className="kyc-page">
-      <h1 className="page-title">KYC</h1>
-      <div className="empty-state">KYC — identifiant {id ?? '(aucun)'}</div>
-    </div>
-  );
+  const { roles } = useAuth();
+  const isProvider = roles.includes('provider');
+  const dashboardPath = isProvider ? '/dashboard' : '/espace-client/tableau-de-bord';
+  const messagesPath = isProvider ? '/messages' : '/espace-client/messages';
+  return <ClientKycPage dashboardPath={dashboardPath} messagesPath={messagesPath} />;
 }

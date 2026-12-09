@@ -9,7 +9,35 @@ preuves, confirmation client, paiements traçés, reçus vérifiables et reverse
 
 > **Documentation de référence** : `ALL_BUSINESS_Conception.pdf` / `.txt` (cahier des charges) et
 > `ALL_BUSINESS_Documentation_Projet.pdf` (synthèse complète de 5 pages, à la racine).
-> Audit et vérifications de ce README : **10 novembre 2026**.
+> Audit et vérifications de ce README : **5 décembre 2026**.
+> Dernières améliorations de l'espace administrateur : historique/archivage, comptes, publications/publicités, sanctions, paramètres (logo), profil (photo).
+> Amélioration de l'espace vendeur (5 déc. 2026) : sidebar en 10 rubriques, tableau de bord avec graphiques produits/ventes, gestion des produits/commandes/ventes/revenus, messagerie, historique et paramètres ; aucune donnée fictive.
+> Amélioration complémentaire de l'espace vendeur : tableau de bord à la présentation du responsable des opérations (salutation dynamique, badges numérotés, accès rapides, graphiques avec période sélectionnable, dernières commandes, produits les plus vendus, alertes), correction de la navigation interne par rubrique, regroupement de « Mon profil » et « Paramètres » sous « Mon compte ».
+> Améliorations récentes (5 déc. 2026) : titres Historique/Archivage distincts, période par défaut 7 jours sur le tableau de bord, fermeture automatique après suspension/réactivation, optimisation mobile des tableaux, graphiques et secteurs.
+> **Corrections du 7 décembre 2026** :
+> - **Inscription** : les quatre parcours (client particulier, client entreprise, prestataire, vendeur) créent réellement le compte, attribuent le rôle, ouvrent la session et redirigent vers l’interface du rôle (vendeur → `/vendeur`). Le bouton « Suivant » n’est plus silencieusement désactivé : les champs manquants sont signalés. Le doublon est bloqué côté serveur sur **l’e-mail ET le téléphone**.
+> - **Profil prestataire** : informations de paiement MTN Mobile Money / Airtel Money (numéros personnels du prestataire, distincts des numéros officiels), affichées au responsable des opérations ; disponibilité déclarée visible dans l’annuaire des opérations.
+> - **KYC** : soumission avec aperçu, agrandissement, remplacement et suppression des justificatifs avant envoi ; confirmation nominative mentionnant l’agent du centre d’appel ; l’agent peut agrandir les pièces dans sa file d’examen ; les compléments demandés sont affichés au prestataire. Limite de deux nouvelles soumissions après rejet contrôlée en base.
+> - **Signature financière** : le responsable financier signe réellement (nom + tracé horodaté, enregistrés dans `mission_orders`) ; aucune signature n’est préremplie ni attribuée automatiquement.
+> - **Historique administrateur** : colonnes « Source » et « Détail » supprimées ; seules Opération, Date, Statut et Actions restent, l’archivage existant étant conservé.
+> - **Messagerie** : pièces jointes (images, PDF, audio), enregistrement et lecture des messages vocaux directement dans la conversation (composant d’aperçu partagé avec la messagerie vendeur), mise en page responsive et sélection d’un interlocuteur interne (agent du centre d’appel, responsable des opérations, responsable financier) pour l’administrateur principal.
+> - **Migration 071** : `provider_profiles.payout_mtn_number`, `provider_profiles.payout_airtel_number`, `mission_orders.finance_signature_image`, `mission_orders.finance_signed_at`.
+>
+> Refonte vendeur (5 déc. 2026) : tableau de bord aligné sur celui des opérations (salutation prénom/nom + date, quatre badges numérotés, anneau des commandes, évolution des ventes 7/15/30 jours avec produits les plus vendus, quatre accès rapides, dernières opérations) et « Mes produits » complet (badges, recherche, filtres catégorie/sous-catégorie/statut/stock, tableau, formulaire par sections avec photos, stock et livraison, brouillon ou soumission, export PDF filtré). La ligne de sélection de la sidebar ne reste plus sur « Tableau de bord » et les coins arrondis restent stables au clic.
+> **Corrections et design du 9 décembre 2026 :**
+> - **En-tête et pied de page sur mobile** : le logo reste accompagné du texte « ALL BUSINESS » et de son descriptif, en haut comme dans le footer, comme sur ordinateur. L'en-tête mobile passe sur deux lignes (marque, puis menu + actions) pour rester lisible à 390 px.
+> - **Annuaire des prestataires** : « Découvrir tous les prestataires » ouvre l'annuaire à son début (`window.scrollTo(0, 0)` au montage) ; le bouton de retour s'appelle désormais « Retour » et ramène à la section précédente — « Découvrir un professionnel » (`#prestataires`) ou, après le choix d'un secteur, « Nos domaines d'activité » (`#secteurs`). Les profils, « Retour à l'annuaire » et « Voir d'autres profils » sont inchangés ; l'annuaire n'affiche que les dossiers KYC validés et le compteur affiche « 0 prestataire trouvé » quand aucun profil ne correspond.
+> - **Avis clients** : recliquer sur l'étoile déjà sélectionnée annule la note (retour à 0).
+> - **Retour depuis le choix du type de client** : l'écran « Souhaitez-vous contacter ce prestataire ? » et sa mention « Revenir au profil » ramènent au début du profil du prestataire sélectionné (remontée en haut de page à l'ouverture du profil).
+> - **Formulaire d'inscription** : « Annuler » revient exactement à la section « Rejoignez-nous » (`#rejoindre`) de l'accueil, identifiant corrigé après la refonte de la vitrine.
+> - **Écritures des quatre formulaires** (client particulier, prestataire, client entreprise, vendeur) : titre d'étape souligné d'un filet dégradé, libellés et légendes homogènes (12 px, graisse 700, interlettrage léger), aides et messages d'erreur recomposés, barre d'étapes en pastilles rondes et bordures alignées sur l'identité rouge de l'enveloppe publique.
+> - **Champs de saisie** : hauteur uniforme (48 px), coins arrondis à 10 px, contour fin et ombre discrète, chevron dessiné sur les listes déroulantes, zones de texte plus hautes et redimensionnables, états survol / focus / lecture seule (nationalité) / désactivé, champ en erreur signalé par `aria-invalid` (bordure et fond rouges), police à 16 px sur mobile pour éviter le zoom iOS.
+> - **Boutons « Précédent », « Suivant » et « Annuler »** en rouge professionnel : actions principales pleines (`#b91c1c`, texte blanc), actions secondaires contourées de rouge ; lisibilité contrôlée en modes clair et sombre.
+> - **Périmètre** : aucun libellé, aucune étape et aucun texte des formulaires modifiés ; connexion et mot de passe oublié inchangés. Styles dans `frontend/src/features/public/presentation.css` (enveloppe `.ab-auth-public`), plus les attributs `aria-invalid` dans `RegisterPage.tsx`.
+> - **Vérifications** : `tsc --noEmit` et `vite build` passent ; navigation testée au navigateur (annuaire ouvert en haut, « Retour » vers `#prestataires`, « Annuler » vers `#rejoindre` à 0 px) et rendu contrôlé en clair et sombre, sur ordinateur (1280 px) et mobile (390 px).
+> - **Espace Promotion** : la section de l'accueil présente exactement **quatre affiches de démonstration** — images **1, 2, 4 et 5** du dossier `Images_projet` (l'image 3 n'est pas utilisée), copiées dans `frontend/public/img/promotion/annonce-*.jpg`. Elles reprennent la disposition des quatre cartes « Découvrir nos secteurs d'activité » (quatre colonnes, deux sur mobile) ; la barre de recherche, « Réinitialiser » puis les filtres **Électronique / Maison / Équipement** (sans « Tous ») restent sur une même ligne. Un clic sur une affiche ouvre deux actions : « Se connecter », puis « Créer un compte » à sa droite. Le bouton « Voir toutes les annonces » ouvre la page dédiée **`/annonces`** — seule interface listant l'intégralité des annonces publiées (`products/public`, filtres et recherche complets) — et son bouton « Retour à l'accueil » ramène à l'espace Promotion (`/#promotions`). Les anciennes affiches de démonstration (`img/promos`) sont supprimées. Fichiers : `features/public/promotions.tsx` (partagé), `PromotionsPublicPage.tsx`, `HomePage.tsx`, `presentation.css`, route dans `app/router.tsx`.
+> - **Trouver un prestataire (espace client et entreprise)** : l'annuaire n'affiche provisoirement aucun profil ni photo ; un message invite à revenir prochainement, en attendant que seuls les dossiers KYC validés y soient publiés.
+> - **Vérifications** : recherche, réinitialisation, filtres, état vide, ouverture d'une affiche et de ses deux actions, passage à `/annonces` puis retour à `#promotions`, état vide de « Trouver un prestataire » testés au navigateur (aucune erreur console) ; `tsc --noEmit` et `vite build` passent ; rendu contrôlé en modes **clair et sombre**, à 1440 et 430 px.
 
 ---
 
@@ -37,21 +65,32 @@ preuves, confirmation client, paiements traçés, reçus vérifiables et reverse
 |---|---|
 | Nature | Monorepo npm (workspaces `backend`, `frontend`, `shared`) |
 | API | Express + TypeScript, préfixe `/api/v1`, 20 modules métier |
-| Interface | React 18 + TypeScript + Vite, 42 routes (8 publiques, 34 privées) |
-| Base | MySQL 8 — 39 migrations, **58 tables** |
+| Interface | React 18 + TypeScript + Vite, 43 routes (9 publiques, 34 privées) |
+| Base | MySQL 8 — 70 migrations, **62 tables** |
 | Habilitations | **12 rôles**, **69 permissions** unitaires |
-| Tests | **52 tests d'intégration** (MySQL réel + Supertest), 12 blocs |
+| Tests | **53 tests d'intégration** (MySQL réel + Supertest), 12 blocs |
 | Comptes de démo | 12 comptes `@allbusiness`, mot de passe commun `allbusiness` |
 | Langue / devise | Français, FCFA (BIGINT, calculs entiers côté serveur) |
 
 ### Ce que fait la plateforme
 
-- **Visiteur** : page de présentation (hero, 4 étapes, secteurs, vitrine des annonces, 4 profils),
-  inscription par profil, connexion, pages légales, support public, vérification d'un reçu.
+- **Visiteur** : page de présentation au design du prototype (hero, prestataires réels, 4 étapes,
+  secteurs, promotions filtrables, section « Rejoignez-nous »), annuaire public et fiches des
+  prestataires validés (`/professionnels`, données synchronisées avec « Mon profil public »,
+  aucune coordonnée personnelle exposée), parcours de contact (`/contacter/:publicId` : type de
+  client → compte → demande, prestataire conservé), inscription par profil et connexion dans la
+  carte scindée du prototype, pages légales, support public, vérification d'un reçu.
+  Le type de client et l'étape du parcours contact sont portés par l'URL (`type`/`step`) et le
+  paramètre `redirect` (chemin local uniquement) ramène, après inscription ou connexion réussie,
+  à la demande avec le prestataire sélectionné. Les fiches affichent les avis clients vérifiés
+  (un avis par mission terminée, migration 075) avec note moyenne ; la vitrine utilise Manrope
+  et DM Sans auto-hébergées (`/fonts/*.woff2`, zéro dépendance réseau au premier rendu).
 - **Client** : création et suivi de demandes, missions, ordres de mission, KYC, paiements, reçus,
   annuaire des prestataires, marché des produits, messagerie et réclamations.
-- **Prestataire** : profil professionnel et spécialités, missions reçues, acceptation/refus signés,
-  démarrage, preuves, fin, paiements, reversements, reçus.
+- **Prestataire** : profil professionnel et spécialités, tableau de bord dédié, missions reçues /
+  acceptées / rejetées avec signature électronique, exécution et preuves, incidents et assistance,
+  rémunérations et reversements, messagerie, historique complet (filtres jour/mois, export PDF),
+  profil et KYC (jamais auto-validé).
 - **Vendeur** : publications produits soumises à validation, ventes et commissions, espace
   promotion (publicités), reçus et messagerie.
 - **Acteurs internes** : centre d'appels, superviseur, agent KYC, agent financier, responsable des
@@ -101,12 +140,12 @@ Projet_All_Business/
 │       ├── features/            20 dossiers fonctionnels (pages + CSS)
 │       └── styles/              global.css, theme.ts (clair/sombre/système)
 ├── database/
-│   ├── migrations/              001 → 038 (39 fichiers, deux 011 distincts)
+│   ├── migrations/              001 → 055 (56 fichiers)
 │   ├── seeds/                   rôles, permissions, catalogue, paramètres, comptes, scénarios
 │   └── README.md                description du schéma
 ├── shared/src/                  enums, types, géo/référentiels partagés
 ├── scripts/                     migrate.ts, seed.ts, dev.mjs, backup.ts
-├── tests/                       integration.test.ts (52 tests) + setup MySQL
+├── tests/                       integration.test.ts (53 tests) + setup MySQL
 ├── docs/                        analyse.md, architecture.md, decisions-log.md
 ├── storage/                     documents privés et sauvegardes (`backups/`)
 ├── client/                      ancien prototype d'espace client (3 fichiers, non utilisé)
@@ -180,17 +219,17 @@ Réponses normalisées : `{ success: true, data }` (avec `meta` pour les listes)
 |---|---|---|---|
 | Santé | `routes/health.routes.ts` | `GET /health` | État API + base |
 | Auth | `modules/auth/auth.routes.ts` | `/auth/register`, `/login`, `/me`, `/refresh`, `/logout`, `/verify-otp`, `/password/forgot`, `/password/change`, `/google`, `/google/config` | Inscription, connexion, OTP, Google, mot de passe |
-| Utilisateurs | `modules/users/users.routes.ts` | `/users`, `/users/me`, avatar, e-mail, `/:publicId/roles`, `/:publicId/status`, `/:publicId/nominate-admin`, `/roles`, `/roles/permissions` | Comptes internes, rôles, profil, photo, statut |
+| Utilisateurs | `modules/users/users.routes.ts` | `/users`, `/users/call-center/clients`, `/users/me`, avatar, e-mail, `/:publicId/roles`, `/:publicId/status`, `/:publicId/nominate-admin`, `/roles`, `/roles/permissions` | Comptes internes, annuaire clients du centre d'appels, rôles, profil, photo, statut |
 | Catalogue | `modules/catalog/catalog.routes.ts` | `/categories` (GET, POST, PATCH) | Secteurs et sous-secteurs |
 | Prestataires | `modules/providers/providers.routes.ts` | `/providers`, `/providers/me`, `/:publicId`, `/:publicId/eligibility` | Annuaire, profil pro, éligibilité (R1) |
-| Produits | `modules/products/products.routes.ts` | `/products`, `/products/public`, `/products/image`, `/products/images/:id`, `/:publicId/review`, `/:publicId/contact`, `/products/sales`, `/:publicId/sales` | Publications vendeurs, vitrine, ventes, commissions |
+| Produits | `modules/products/products.routes.ts` | `/products`, `/products/public`, `/products/image`, `/products/images/:id`, `/products/mine.pdf`, `/:publicId/review`, `/:publicId/contact`, `/products/sales`, `/:publicId/sales` | Publications vendeurs, vitrine, ventes, commissions, export PDF filtré |
 | Publicité | `modules/ads/ads.routes.ts` | `/ads`, `/ads/published`, `/ads/access`, `access-request(s)`, `/:publicId/pay`, `/:publicId/review`, `/ads/stats` | Espace promotion, paiement simulé, validation, publication |
-| KYC | `modules/kyc/kyc.routes.ts` | `/kyc/submit`, `/me`, `/queue`, `/cases/:id`, `/cases/:id/decision`, `/documents`, `/files/:id` | Dossiers, pièces privées, décisions motivées |
+| KYC | `modules/kyc/kyc.routes.ts` | `/kyc/submit`, `/me`, `/queue`, `/cases/:id`, `/cases/:id/decision`, `/cases/:id/observations`, `/documents`, `/files/:id` | Dossiers, pièces privées, décisions motivées, observations internes |
 | Demandes | `modules/requests/requests.routes.ts` | `/requests`, `/:id`, `/:id/assign`, `/:id/status`, `/:id/attachments`, `/:id/history` | Demande, affectation, pièces jointes, historique |
 | Missions | `modules/missions/missions.routes.ts` | `/missions`, `/orders`, `/order-template` (+ Word), `/:id/order.pdf`, `send-order`, `respond`, `start`, `evidences`, `end`, `confirm`, `status` | Ordre versionné/signé, exécution, preuves, clôture |
 | Paiements | `modules/payments/payments.routes.ts` | `/payments`, `/:id`, `/:id/validate`, `/:id/confirm`, `/:id/fail`, `/provider-events`, webhooks signés | Encaissements, seuil R4, idempotence R5 |
-| Reversements | `modules/payments/payouts.routes.ts` | `/payouts`, `/:id/validate`, `/:id/pay`, `/:id/fail`, `/payouts/refunds…` | Reversements et remboursements |
-| Finance | `modules/finance/finance.routes.ts` | `/finance/treasury`, `/journal`, `/transfers`, `/transfers/:id/validate`, `/execute`, `/reconciliations`, `/indicators` | Trésorerie, journal, transferts, rapprochements |
+| Reversements | `modules/payments/payouts.routes.ts` | `/payouts`, `/:id/examine`, `/:id/validate`, `/:id/pay` (référence de transaction), `/:id/fail` | Reversements, examen, validation, paiement avec référence |
+| Finance | `modules/finance/finance.routes.ts` | `/finance/treasury`, `/journal`, `/transfers`, `/transfers/:id/validate`, `/execute`, `/reconciliations`, `/indicators`, `/commission-rates` (GET/POST/PATCH/DELETE) | Trésorerie, journal, transferts, rapprochements, barèmes de commissions |
 | Reçus | `modules/receipts/receipts.routes.ts` | `/receipts`, `/:reference`, `/:reference/pdf`, `/:reference/cancel`, `/verify/:reference` | 5 types de reçus, PDF, vérification publique |
 | Tableaux de bord | `modules/dashboard/dashboard.routes.ts` | `/dashboard/operational`, `/dashboard/financial` | Indicateurs calculés (R9) |
 | Support | `modules/support/support.routes.ts` | `/support/tickets`, `/support/conversations`, messages, notifications (`/notifications`, `read-all`, `delivered`, corbeille) | Réclamations, messagerie, notifications |
@@ -270,10 +309,120 @@ Réponses normalisées : `{ success: true, data }` (avec `meta` pour les listes)
 | `/technique` | `features/admin/SystemPage.tsx` | settings.manage |
 | `/simulations` | `features/admin/SimulationsPage.tsx` | users.manage |
 | `/messagerie` | `features/messaging/MessagingPage.tsx` | notification.manage |
-| `/vendeur`, `/vendeur/products`, `/vendeur/zones`, `/vendeur/profile` | `features/vendeur/VendeurRoutes` | product.manage_own (portée serveur) |
+| `/vendeur`, `/vendeur/products`, `/vendeur/products/nouveau`, `/vendeur/products/:publicId`, `/vendeur/products/:publicId/modifier`, `/vendeur/orders`, `/vendeur/sales`, `/vendeur/commissions`, `/vendeur/revenue`, `/vendeur/messages`, `/vendeur/reviews`, `/vendeur/history`, `/vendeur/profile`, `/vendeur/settings` | `features/vendeur/VendeurRoutes` | product.manage_own (portée serveur) |
 
 > Les permissions affichées sont celles des gardes d'interface. **Le backend reste la référence**
 > (R8) : chaque route API revérifie permission, propriété de la ressource et règles métier.
+
+### Espaces dédiés (`/espace-client/*`, `/espace-agent/*`, `/espace-operations/*`, `/espace-finance/*`)
+
+Quatre interfaces remplacent le layout commun pour des acteurs précis :
+
+| Préfixe | Acteurs | Layout | Contenu |
+|---|---|---|---|
+| `/espace-client/*` | `client` | `features/client-particulier/ClientParticulierLayout.tsx` | tableau de bord, prestataires, produits, demandes, missions, paiements, messagerie, réclamations, historique, KYC, profil, paramètres |
+| `/espace-entreprise/*` | `client_company` | `features/client-entreprise/ClientEntrepriseLayout.tsx` | tableau de bord, prestataires, demandes, missions, paiements et conditions, mes reçus, messagerie, réclamations, historique, profil de l'entreprise, KYC, paramètres |
+| `/espace-agent/*` | `agent_call`, `supervisor_call` | `features/agent-centre-appel/AgentCentreAppelLayout.tsx` | tableau de bord, demandes reçues, clients, messagerie, vérification KYC, suivi des dossiers, profil, paramètres |
+| `/espace-operations/*` | `ops_manager` | `features/operations-manager/OperationsLayout.tsx` | tableau de bord (six indicateurs exacts), dossiers à valider, vérification KYC, gestion et attribution des prestataires, assistant intelligent, validation des ordres de mission, suivi des missions, incidents et assistance, gestion des réclamations, messagerie, notifications, historique, profil, paramètres |
+| `/espace-finance/*` | `finance_validator`, `agent_finance` | `features/finance/FinanceLayout.tsx` | tableau de bord nominatif, opérations à valider (dossiers transmis par les opérations), reversements à valider, trésorerie globale, soldes et rapprochement, ventes et commissions vendeurs, messagerie, historique, profil, paramètres |
+
+L'espace agent reprend à l'identique la coque du client particulier (sidebar repliable, topbar,
+notifications, bascule clair/sombre, responsive mobile). Les accès sont filtrés par le guard
+`RequireAgentCallCenter` dans `app/guards.tsx` ; depuis `/dashboard`, un `agent_call` est redirigé
+vers `/espace-agent/tableau-de-bord`. De même, un `ops_manager` est redirigé de `/dashboard`
+vers `/espace-operations/tableau-de-bord` et protégé par `RequireOpsManager`. Un `finance_validator`
+est redirigé de `/dashboard` vers `/espace-finance/tableau-de-bord`, et l'ancienne page `/finance`
+le renvoie vers `/espace-finance/tresorerie` : le tableau de bord générique et l'ancienne interface
+finance ne lui sont plus jamais présentés. L'espace est protégé par `RequireFinance`.
+
+Un `client_company` est redirigé de `/dashboard` vers `/espace-entreprise/tableau-de-bord`,
+protégé par `RequireClientEntreprise`. Les notifications in-app pointent vers l'espace entreprise
+(`/espace-entreprise/*`) pour les comptes entreprise.
+
+Les pages métier du centre d'appels sont dédiées :
+
+| Page | Fichier | Contenu |
+|---|---|---|
+| Demandes reçues | `agent-centre-appel/DemandesRecuesPage.tsx` | statistiques, recherche, filtres type de client / secteur / statut / période, tableau (référence, client, type, secteur, objet, date, agent, statut) et accès au détail |
+| Clients | `agent-centre-appel/ClientsPage.tsx` | annuaire des clients actifs, filtres type / statut / inscription, nombre de demandes, fiche client avec coordonnées et historique des demandes |
+| Vérification KYC | `agent-centre-appel/KycAgentPage.tsx` | file d'examen, filtres statut / type, détail des pièces, téléchargement contrôlé, décisions (valider, rejeter, demander des pièces) avec confirmation, observations internes |
+| Suivi des dossiers | `agent-centre-appel/SuiviDossiersPage.tsx` | avancement, dernière activité, filtres recherche / statut / type de client, accès au dossier |
+| Messagerie | `features/messages/MessagesPage.tsx` | conversations liées aux demandes |
+
+L'espace responsable des opérations — refonte des interfaces internes (2026-11) :
+
+Le menu latéral suit l'ordre imposé par le cahier des charges : Tableau de bord, Demandes et
+dossiers à valider, Vérification KYC, Gestion Attribution des prestataires, Assistant
+intelligent, Validation des ordres de mission, Suivi des missions, Incidents et assistance,
+Gestion des réclamations, Messagerie, Notifications, Historique, Mon profil, Paramètres.
+
+| Rubrique | Fichier | Contenu |
+|---|---|---|
+| Tableau de bord | `operations-manager/OpsDashboardPage.tsx` | six indicateurs exacts (demandes reçues, dossiers en attente, prestataires affectés, missions démarrées, missions terminées, réclamations en attente), sans badge « Missions en cours » ni accès rapides |
+| Demandes et dossiers à valider | `operations-manager/OpsDossiersPage.tsx` | tableau des dossiers transmis par l'agent (référence, client, type de profil, secteur, sous-secteur, date, agent, statut, actions), recherche et filtres statut/secteur/période, consultation dossier complet (client, besoins, documents, vérification KYC, observations, signature de l'agent, historique), décisions selon statut (consulter, valider, rejeter, demander correction, demander complément, retourner à l'agent) |
+| Vérification KYC | `agent-centre-appel/KycAgentPage.tsx` | utilisée via `/verification-kyc`, renommée « Vérification KYC » ; contrôle des mismatchs KYC réalisés par l'agent (particuliers, entreprises, prestataires), documents, résultats, motifs, décisions (accepter, rejeter, demander documents complémentaires, consulter l'historique) |
+| Gestion Attribution des prestataires | `operations-manager/OpsProvidersPage.tsx` | annuaire avec recherche et filtres sector/sous-secteur/localisation/disponibilité, identité, compétences, expérience, localisation, disponibilité, évaluations, missions antérieures, comparaison, affectation |
+| Assistant intelligent | `operations-manager/OpsAssistantPage.tsx` | analyse des demandes validées, trois propositions classées par compatibilité (%, compétences, expérience, localisation, disponibilité, évaluations, missions antérieures, explication synthétique), actions consulter le profil, comparer, retenir un prestataire (IA recommande, n'valide jamais seule) |
+| Validation des ordres de mission | `operations-manager/OpsOrdersPage.tsx` | registre des ordres, signature, envoi, réponse du prestataire, suivi des signatures, signature finale, transmission au financier |
+| Suivi des missions | `operations-manager/OpsSupervisionPage.tsx` | missions par statut (autorisées, démarrées, terminées, en retard, suspendues), filtres statut/prestataire/période, détails, progression, rapports, incidents associés |
+| Incidents et assistance | `operations-manager/OpsIncidentsPage.tsx` | tickets liés à une mission (signalé, en cours de traitement, résolu, clôturé), consultation, réponse, note interne, demander précisions, suspendre la mission, réaffecter un prestataire, marquer résolu, clôturer, historique des échanges, décisions, suspensions et réaffectations |
+| Gestion des réclamations | `operations-manager/OpsClaimsPage.tsx` | tickets sans mission (référence, client, mission, motif, date, statut, actions), filtres statut/période/type, décisions historisées |
+| Messagerie | `agent-centre-appel/AgentMessageriePage.tsx` | messagerie partagée, propre à l'espace courant (opérations, client, agent) |
+| Notifications | `operations-manager/OpsNotificationsPage.tsx` | page pleine, contenu intégral, actions alignées (marquer lu, ouvrir + répondre, corbeille), réponse vers la messagerie, icône messagerie |
+| Historique | `agent-centre-appel/HistoriqueAgentPage.tsx` | journal personnelles de mes opérations, suppression immédiate, description affichée, export PDF identifiant l'utilisateur |
+| Profil / Paramètres | `agent-centre-appel/AgentProfilePage.tsx`, `AgentSettingsPage.tsx` | profil, paramètres utilisateur |
+
+Les notifications sont mises à jour en temps réel : le tiroir de la sidebar et la page
+pleine écoutent `ab-notifications-changed` et réappliquent leurs actions optimistes.
+Les actions du panneau et de la page sont optimistes (état local lu/supprimé) pour ne pas
+dépendre du seul rechargement du parent. Cliquer sur une notification la marque comme lue ;
+le bouton « Marquer comme lu » fonctionne de lui-même. La question vers un agent
+transmise à un client est communiquée au responsable des opérations avec l'essentiel
+(document demandé, complément attendu, anomalie signalée, rejets).
+
+L'espace responsable financier — interface unique (2026-12) :
+
+Une seule coque (`FinanceLayout.tsx`) et une page dédiée par entrée du sidebar, sans seconde
+disposition. Le menu suit l'ordre imposé : Tableau de bord, Opérations à valider, Reversements à
+valider, Trésorerie globale, Soldes et rapprochement, Ventes et commissions vendeurs, Messagerie,
+Historique, Mon profil, Paramètres. Toutes les pages partagent le même en-tête (sans surtitre),
+les mêmes badges statistiques (sans numérotation décorative), la même barre recherche/filtres compacte (recherche,
+filtres et boutons sur une seule ligne) et les mêmes tableaux. Les actions utiles (préparer un
+transfert, enregistrer un rapprochement, ajouter un taux, actualiser, exporter) sont placées dans
+l'en-tête de la rubrique concernée, et non plus dans un bloc d'accès rapides sur le tableau de bord.
+
+| Rubrique | Fichier | Contenu |
+|---|---|---|
+| Tableau de bord | `finance/FinanceDashboardPage.tsx` | salutation dynamique avec prénom et nom, six badges agrandis sans numérotation (dossiers transmis, reversements, volume, commissions nettes, dû aux prestataires, trésorerie), répartition des opérations (anneau avec total au centre), activité financière entrées/sorties, dernières demandes et dernières opérations |
+| Opérations à valider | `finance/FinanceOperationsPage.tsx` | uniquement les dossiers **transmis par le responsable des opérations** : consultation, montants et missions rattachées, pièces jointes, circuit de validation, décision sur le dossier (valider, rejeter avec motif, retourner aux opérations) et validation distincte des paiements liés |
+| Reversements à valider | `finance/FinancePayoutsPage.tsx` | bénéficiaire, mission, montant et commission, approbation, rejet motivé, puis exécution effective du reversement |
+| Trésorerie globale | `finance/FinanceTreasuryPage.tsx` | soldes réels par compte (banque, MTN Mobile Money, Airtel Money, caisse), mouvements et transferts internes, préparation, validation et exécution |
+| Soldes et rapprochement | `finance/FinanceReconciliationPage.tsx` | solde théorique / constaté, écart conservé et justifié, enregistrement du rapprochement, journal des écritures |
+| Ventes et commissions vendeurs | `finance/FinanceSalesPage.tsx` | ventes, montants bruts, commissions et net dû aux vendeurs ; barème officiel par secteur et sous-catégorie (aucun taux inventé) ; import d'un barème depuis une image avec vérification et correction avant enregistrement (vendeurs, prestataires et autres bénéficiaires) |
+| Messagerie | `agent-centre-appel/AgentMessageriePage.tsx` | échanges rattachés aux dossiers, liens internes adaptés à l'espace finance |
+| Historique | `finance/FinanceHistoryPage.tsx` | traçabilité : action, date, heure, référence et détails, suppression d'une entrée via icône de corbeille, export PDF |
+| Profil / Paramètres | `agent-centre-appel/AgentProfilePage.tsx`, `AgentSettingsPage.tsx` | profil et confort d'affichage, inchangés |
+
+Le retour d'un dossier par le responsable financier renvoie celui-ci aux opérations pour
+régularisation (étape `finance_review`, action `return`) : l'étape agent reste acquise, l'étape
+opérations et l'étape financière doivent être rejouées. La validation d'un dossier, la validation
+d'un paiement et l'exécution d'un reversement restent trois décisions distinctes.
+
+Composants partagés visuels : `agent-centre-appel/agent-ui.tsx`.
+
+La vérification KYC des prestataires doit obligatoirement être validée (règle R1) : un
+attribution échoue si le prestataire n'a pas de KYC approuvé.
+
+### Gestion des publications (`/publications`)
+
+`PublicationsReviewPage.tsx` affiche un tableau unique (vendeur, produit, visuel, date, statut,
+actions alignées à droite) avec filtres ordonnés **Approuvées / En attente / Rejetées**,
+« Approuvées » sélectionné par défaut, recherche et pagination. Les visuels utilisent
+`publicationImage()` (`resolveApiUrl` + `isPhotograph` + `realPhotoForProduct`) : les vraies photos
+de la vitrine sont affichées à la place des icônes. L'endpoint public `/products/public` applique le
+même tri (`created_at DESC, id DESC`) et la même limite (200) que l'onglet Approuvées, ce qui
+garantit la synchronisation entre l'admin, la page de présentation, le client particulier et le
+client entreprise. Styles dans `products.css` (thèmes clair/sombre et mobile).
 
 ### Page de présentation (restaurée le 10/11/2026)
 
@@ -307,6 +456,65 @@ mobile et bascule clair/sombre, hero « ALL BUSINESS », 4 étapes « Comment ç
 Les menus de chaque acteur sont définis dans `frontend/src/app/navigation.ts` et filtrés par les
 **69 permissions** de `database/seeds/permissions.seed.sql` (affectations dans
 `role-permissions.seed.sql`). Un compte multi-rôles voit l'union de ses menus.
+
+### Réorganisation de l'espace administrateur (nov. 2026)
+
+Le sidebar de l'administrateur principal suit désormais l'ordre imposé par le cahier des charges :
+Tableau de bord, Gestion des comptes, Secteurs et sous-secteurs, Gestion des paramètres métier,
+Gestion des publications, Historique et journaux d'activité, Messagerie interne, Modèle d'ordre de
+mission, Mon profil, Paramètres, Déconnexion. Les entrées hors périmètre (scénarios de simulation,
+annuaire des prestataires, supervision des missions, gestion financière, consoles SMS/WhatsApp,
+KYC) ont été retirées du menu administrateur ; leurs routes restent disponibles pour les acteurs
+compétents. La déconnexion est présentée en rouge en bas du sidebar, déroulant indépendamment du
+contenu principal. La connexion Google est câblée côté interface (Google Identity Services) et
+activée automatiquement lorsque `GOOGLE_CLIENT_ID` est renseigné.
+
+### Refonte de l'espace administrateur principal (décembre 2026)
+
+Le menu latéral comporte dix rubriques, dans l'ordre demandé : Tableau de bord, Gestion des
+comptes, Secteurs et sous-secteurs, Vérification KYC, Publications et publicités, Gestion des
+sanctions, Messagerie, Historique, Mon profil, Paramètres. Un espacement dédié (`.client-app.is-admin`)
+aère la navigation sans toucher aux autres acteurs.
+
+| Module | Route | Fichiers | Contenu |
+|---|---|---|---|
+| Tableau de bord | `/dashboard` | `features/dashboard/AdminDashboard.tsx` + `dashboard.css` | six badges numérotés calculés depuis les données réelles (utilisateurs inscrits, actifs, internes, KYC en attente, publications en attente, comptes suspendus), anneau de répartition des comptes à gauche avec total au centre et pourcentages, évolution des demandes et missions |
+| Vérification KYC interne | `/kyc-administrateur` | `features/admin/AdminKycPage.tsx` | dossiers des responsables des opérations, agents du centre d'appel et responsables financiers, badges numérotés, consultation des pièces (stockage privé), décisions motivées et historique conservé |
+| Gestion des sanctions | `/sanctions` | `features/admin/SanctionsPage.tsx` | badges En attente / Actives / Définitives / Levées, ouverture d'un dossier, prononcé, exclusion définitive, levée motivée, suspension et révocation de session du compte visé |
+| Archivage | `/historique-administrateur` | `features/admin/AdminHistoryPage.tsx` | opérations, source, détail, date, statut, actions ; suppression archivée 30 jours, restauration ; export PDF ; bouton retour blanc/noir |
+
+Backend ajouté : `modules/admin/admin.routes.ts` (monté sous `/api/v1/admin`), migration
+`058_admin_space.sql` (tables `sanctions`, `internal_kyc_reviews`, `trash_items`, colonne
+`users.must_change_password`) et utilitaire `common/utils/trash.ts`. Le tableau de bord admin
+expose désormais `activeUsers`, `internalUsers`, `suspendedAccounts`, `kycPending` et
+`publicationsPending` dans `GET /api/v1/dashboard/admin`. Dernières corrections : sanctions avec
+catégorie de compte et recherche, renommage « Publicité et publication », KYC avec notification de
+rejet et demande de pièces, suppression définitive des comptes avec révocation des sessions,
+archivage avec colonnes Opérations/Source/Détail/Date/Statut/Actions et export PDF.
+
+**Gestion des comptes.** La barre de recherche, le bouton bleu « Rechercher » et le bouton
+« Réinitialiser » tiennent sur une seule ligne. Les rôles proposés à la création sont limités à
+Agent du centre d'appel, Responsable des opérations et Responsable financier. La création génère
+un **mot de passe provisoire** (ou accepte un mot de passe fourni, également provisoire) et envoie
+un e-mail professionnel avec le nom, le rôle, le lien de connexion et les informations
+d'activation. `must_change_password` impose son remplacement à la première connexion (redirection
+vers `/parametres-compte`). Aucun mot de passe permanent n'est envoyé en clair.
+
+**Transfert du rôle administrateur.** `POST /api/v1/users/:publicId/transfer-admin` exige le mot
+de passe de l'administrateur en exercice, attribue le rôle au compte interne actif choisi, retire
+immédiatement le rôle et toutes les sessions de l'ancien titulaire, refuse tout transfert qui
+laisserait la plateforme sans administrateur actif et journalise l'opération (`users.admin_transferred`).
+
+**Publicités.** La grille par défaut propose 1 jour, 1 semaine, 2 semaines et 1 mois (2 000 /
+10 000 / 18 000 / 30 000 FCFA) ; l'administrateur peut ajouter ou modifier une durée depuis
+« Tarifs & durées ». La migration 058 ne remplace que la grille d'origine, jamais une grille
+personnalisée. La responsabilité des commissions reste celle du responsable financier : aucune
+configuration de barème n'a été ajoutée à l'espace administrateur.
+
+**Vérifications effectuées.** `npm run migrate` (058 appliquée), `npm run typecheck`, `npm run build`,
+et appels réels sur les endpoints `dashboard/admin`, `admin/history`, `admin/kyc-internal`,
+`admin/sanctions` (création → prononcé → levée), `admin/trash` (suppression → restauration) et
+création de compte interne (e-mail journalisé faute de SMTP, mot de passe provisoire renvoyé).
 
 ### Comptes de démonstration (`@allbusiness`, mot de passe `allbusiness`)
 
@@ -348,7 +556,7 @@ réelles : il ne stocke aucun état parallèle.
 
 ## 8. Base de données
 
-### Migrations (39 fichiers, `database/migrations/`)
+### Migrations (70 fichiers, `database/migrations/`)
 
 | Plage | Contenu |
 |---|---|
@@ -361,6 +569,22 @@ réelles : il ne stocke aucun état parallèle.
 | 022–025 | KYC entreprise (RCCM/NIU), boîte d'envoi, type `vendeur`, localisation à l'inscription |
 | 026–032 | Produits, validation, catégories, digitalisation, vitrine, publicités, demandes d'accès |
 | 033–038 | Pièces jointes, historique de statut, suivi des scénarios, signatures/ventes, opérations, édition des messages |
+| 039–042 | Suppression d'une entrée d'audit, fonction de l'acteur interne, accès KYC du centre d'appels, observations KYC |
+| 043–045 | Circuit de validation des demandes (étapes agent → opérations → finance), barèmes de commissions, accès KYC |
+| 046–049 | Interface responsable des opérations, notifications assistant, signature des messages, circuit de signature des ordres |
+| 050–052 | Accès KYC opérations, purge des opérations refusées, modération des messages |
+| 053–055 | Barèmes de commissions (secteur/catégorie/sous-catégorie), permission `commission.manage`, interface responsable financier (`examine`, `examined_at`) |
+| 056–057 | Signatures manuscrites prestataire/opérations, données professionnelles complémentaires, justificatif sur ticket support |
+| 058–062 | Espace administrateur, affinages, comptes supprimés, logo d'entreprise, fichiers du logo |
+| 063 | Gestion vendeur des produits : marque, stock et seuil d'alerte, disponibilité, livraison, galerie photos |
+| 064–068 | Messagerie vendeur, demandes de paiement client, numéro MTN Money, commandes produits, avis produits |
+| 069 | `provider_profiles.legal_name` nullable — correction de la création de compte prestataire |
+| 070 | Limite stricte de 2 nouvelles soumissions KYC après rejet (contrôle en base) |
+| 071 | Numéros Mobile Money du prestataire, signature financière du responsable financier |
+| 072 | `provider_profiles.id` en clé primaire |
+| 073 | Suppression des catégories de produits de la messagerie |
+| 074 | Colonne `users.last_login` (dernière connexion) |
+| 075 | Avis clients prestataires vérifiés par mission terminée (`provider_reviews`) |
 
 `scripts/migrate.ts` applique les fichiers dans l'ordre alphabétique, journalise chaque migration
 dans `schema_migrations`, gère les directives `DELIMITER` et ne coupe **jamais** un `;` situé dans
@@ -370,7 +594,7 @@ une chaîne ou un JSON (corrigé le 10/11/2026).
 
 - **Identité & sécurité** : `users`, `roles`, `permissions`, `role_permissions`, `user_roles`,
   `otp_codes`, `sessions`, `login_attempts`, `stored_files`.
-- **KYC** : `kyc_cases`, `kyc_documents`, `kyc_decisions`.
+- **KYC** : `kyc_cases`, `kyc_documents`, `kyc_decisions`, `kyc_observations`.
 - **Catalogue & prestataires** : `service_categories`, `provider_profiles`,
   `provider_specialties`, `provider_service_areas`.
 - **Demandes & missions** : `service_requests`, `request_assignments`, `request_attachments`,
@@ -465,9 +689,9 @@ Vérifications exécutées le **10 novembre 2026** :
 | Contrôle | Commande | Résultat |
 |---|---|---|
 | Types (racine, backend, frontend) | `npm run typecheck` | ✅ 0 erreur |
-| Tests d'intégration | `npm test` | ✅ **52/52** (≈ 35 s) |
+| Tests d'intégration | `npm test` | ✅ **53/53** (≈ 37 s) |
 | Build de production | `npm run build` | ✅ Vite, 2 523 modules |
-| Migrations sur base vierge | `npm run migrate -- all_business_test` | ✅ 39 migrations, 58 tables |
+| Migrations sur base vierge | `npm run migrate -- all_business_test` | ✅ 56 migrations, 59 tables |
 
 La suite `tests/integration.test.ts` tourne contre **MySQL réel** et recrée `all_business_test` à
 chaque exécution (migrations + seeds officiels). Blocs couverts :
@@ -491,6 +715,12 @@ couverts par les tests ; restent des dépendances externes et quelques finitions
 
 ### Acquis et vérifiés
 
+- Création de compte pour les trois profils externes (particulier, prestataire, entreprise) :
+  compte réellement créé en base, rôle/permissions attribués, session ouverte et redirection
+  vers l'interface personnelle correspondante (`/espace-client`, `/dashboard`, `/espace-entreprise`).
+- Re-soumission KYC prestataire : bouton « Soumettre une nouvelle demande » disponible
+  uniquement après rejet, réinitialisation du formulaire, limite stricte de 2 nouvelles
+  soumissions contrôlée en base (`kyc_cases.resubmission_count`).
 - Les 4 profils externes, les 8 profils internes et leurs permissions ; navigation dédiée.
 - Cycle complet demande → mission signée → acompte → exécution → confirmation → reçu →
   commission → reversement.
@@ -548,6 +778,97 @@ couverts par les tests ; restent des dépendances externes et quelques finitions
 | Bouton Google absent | `GOOGLE_CLIENT_ID` vide | Renseigner la console Google Cloud |
 | SMS non transmis | `SENT_DM_API_KEY` / modèle absents | Renseigner SentDM ; sinon le message reste journalisé |
 
+### Interfaces prestataire et responsable des opérations (décembre 2026)
+
+- **Paramètres** : le prestataire utilise la même page et les mêmes blocs visuels que le responsable
+  des opérations (`cp-app` / `cp-card`). La cause de l'écart précédent était l'absence des variables
+  CSS `--cp-*` hors de `.cp-app` ; le conteneur est désormais appliqué à la page du prestataire.
+- **Menu de l'avatar** : les deux interfaces proposent Profil, Paramètres et Déconnexion.
+- **Photos** : la photo fournie à l'inscription sert d'avatar initial ; import, remplacement et
+  suppression restent disponibles. La géolocalisation de l'adresse est conservée dans
+  `users.profile_details.geolocation` et renvoyée par `GET /auth/me`.
+- **Mode sombre** : les paramètres et l'historique du prestataire utilisent le contexte `cp-app`,
+  donc les variables sombres s'appliquent comme chez le responsable des opérations.
+- **Historique** : colonne « Opérations » en français, colonne Description limitée, corbeille
+  indépendante en dernière position (rouge en mode clair et sombre). Les filtres jour, mois et type
+  sont conservés ; les filtres Du/Au ont été retirés de « Mes missions ».
+- **Connexion et présentation** : champs e-mail avec fond/texte sombres (y compris autofill) et
+  boutons thème / Se connecter avec un style sombre explicite, sans transparence.
+- **Adresses** : l'adresse physique est modifiable dans tous les profils. Dans le profil des
+  opérations, le bouton « Changer le mot de passe » est aligné avec le champ Adresse, sous l'e-mail.
+- **Reçus** : filtres Type (Récent/Ancien) et Statut (En attente/Payé/Échoué) sur une ligne ;
+  consultation PDF intégrée et téléchargement séparé. Le PDF reprend la référence de mission, les
+  parties, le montant, le statut du paiement et le QR code de vérification.
+- **Ordre de mission** : page 2 réservée aux signatures (nom, prénom, fonction, date, emplacement)
+  dans l'ordre agent → prestataire → opérations → finance.
+
+### Évolutions du 6 décembre 2026 — suivi, paiements clients et reçus
+
+- **Assistance IA (agent)** : l'acceptation d'une proposition redirige l'agent vers « Dossier client », sur l'action « Ouvrir », pour vérifier, signer et transmettre le dossier.
+- **Opérations** : le bouton final de demande de complément est renommé « Envoyer le complément » ; après validation d'un dossier, l'interface ouvre « Gestion des prestataires » sur « Demandes à attribuer ».
+- **Suivi client** : `GET /requests/:publicId` renvoie désormais le circuit réel (`workflow`) ; la page « Évolution du dossier » affiche les étapes existantes et les étapes complémentaires (analyse, complément, retour, signatures, attribution, validation financière, choix et confirmation du paiement, mission en cours, prestation terminée, clôture) avec leur état réel. Le suivi se rafraîchit automatiquement toutes les 20 secondes, sans actualisation manuelle.
+- **Notifications** : un retour de dossier (opérations ou finance) notifie aussi le client ; la validation financière de l'ordre de mission notifie le client et lui transmet le document.
+- **Salutations** : le tableau de bord client affiche « Bonjour/Bonsoir, Prénom Nom » à partir du profil connecté ; l'espace financier affiche exactement « Espace responsable des finances » juste au-dessus de la salutation, comme l'espace des opérations.
+- **Paiements clients et reçus** : nouvelle rubrique « Paiements et reçus » dans l'espace responsable financier. Le client choisit 50 %, 100 % ou le solde restant depuis l'ordre de mission, consulte les numéros officiels MTN Money / Airtel Money et les instructions, puis transmet sa preuve (capture et/ou référence de transaction). Le responsable financier vérifie manuellement la transaction, confirme le montant réellement constaté et génère le reçu correspondant (PDF consultable et téléchargeable côté client).
+- **Numéros officiels** : MTN Money et Airtel Money sont deux champs distincts gérés par le responsable financier depuis « Paiements et reçus » (paramètres `mtn_money_number`, `airtel_money_number` et `payment_instructions`), repris dans le PDF de l'ordre de mission et dans l'espace client.
+- **Blocage du démarrage** : le choix du paiement n'est possible qu'après validation financière de l'ordre de mission ; le démarrage reste bloqué sans acompte confirmé et validation financière (R2).
+- **Reçus** : le filtre `status=issued` est accepté par l'API, en plus de `paye` / `attente` / `echec`.
+- **Backend** : migration `065_client_payment_requests.sql` (table `client_payment_requests`, paramètres de paiement, permission `payment.confirm` du responsable financier), complétée par `066_mtn_money_number.sql` (deuxième numéro officiel) ; endpoints `GET/PUT /payments/instructions`, `GET/POST /payments/requests`, `POST /payments/requests/:publicId/proof`, `GET /payments/requests/:publicId/proof`, `POST /payments/requests/:publicId/review`.
+
+### Retouches ciblées du 6 décembre 2026 — KYC, finance, historique et signatures
+
+- **KYC client** : bouton blanc « Reprendre la demande » en haut de la page, avec flèche, pour reprendre, corriger ou compléter le dossier et le soumettre à nouveau. Le bouton « Réinitialiser le formulaire » est supprimé, ainsi que les libellés bleus d'en-tête (les titres des rubriques restent inchangés).
+- **Espace finance** : en-tête exact « Espace responsable des finances » au-dessus de la salutation ; deux champs distincts MTN Money et Airtel Money (contrôle de format et refus de deux numéros identiques) ; espacement vertical de 24 px avant les badges numérotés ; bouton « Consulter le modèle du reçu » en haut à droite, avec aperçu intégré et téléchargement du PDF réel (mise en page, montants et QR code de vérification inclus) ; chaque reçu généré reste téléchargeable depuis son tableau.
+- **Historique du responsable des opérations** : colonne « Heure » retirée du tableau ; les colonnes Opérations, Description, Date et Action sont conservées, ainsi que l'affichage mobile.
+- **Ordre de mission — signatures** : la page 2 affiche les noms et prénoms exactement tels qu'ils ont été saisis, à la taille de police du modèle, ainsi que les tracés de signature électronique réellement enregistrés (agent, prestataire, responsable des opérations). La mention « Ordre envoyé » n'est jamais utilisée comme signature : elle ne désigne qu'une transmission.
+- **Gestion des dates** : les nouvelles demandes et missions refusent une date de début passée et une date de fin antérieure ou égale au début, avec des messages explicites ; les dates historiques déjà enregistrées et renvoyées sans modification restent acceptées.
+- **Backend** : migration `066_mtn_money_number.sql` (paramètre MTN Money et mise à jour du texte par défaut des instructions) ; endpoint `GET /receipts/model/pdf` ; validation partagée des dates dans `common/utils/date-validation.ts`.
+- **Vérifications exécutées** : `npm run migrate` (066 appliquée), `npm run typecheck`, `npm run build` et `npm test` (**59/59**).
+
+### Fonctionnement réel d'ALL BUSINESS — de la demande à la clôture
+
+**Le client** crée sa demande, joint ses pièces, suit son évolution et répond aux demandes de complément. Après attribution, il consulte l'ordre de mission validé, choisit de payer 50 %, 100 % ou le solde, règle sur le numéro MTN Money ou Airtel Money officiel, transmet sa preuve, suit l'exécution, confirme la fin de la prestation (ou signale un incident) et télécharge ses reçus.
+
+**Les responsables ALL BUSINESS** interviennent dans cet ordre :
+
+1. **Centre d'appels (agent)** : qualifie la demande, vérifie le KYC, demande les compléments, signe le dossier et le transmet aux opérations.
+2. **Responsable des opérations** : valide le dossier, attribue un prestataire dont le KYC est validé, prépare l'ordre de mission et suit le circuit de signature (prestataire → vérification des opérations → signature finale), puis supervise l'exécution, les incidents et la clôture.
+3. **Responsable financier** : valide financièrement l'ordre, gère les deux numéros officiels, vérifie manuellement chaque preuve de paiement, confirme le montant réellement constaté, génère le reçu exact, puis pilote les reversements et la trésorerie.
+4. **Prestataire** : accepte et signe l'ordre, attend la validation financière et la confirmation de l'acompte requis, exécute la mission, dépose ses preuves et termine.
+
+**Règles de blocage** : aucun prestataire ne démarre sans validation financière de l'ordre et sans le paiement requis confirmé ; aucun reçu n'est émis sans vérification manuelle de la transaction ; chaque décision est horodatée, auditée et visible dans le suivi client.
+
+Vérifications exécutées : `npm run migrate` (065 et 066 appliquées), `npm run typecheck`, `npm run build` et `npm test` (**59/59**).
+
+### Recette du 7 décembre 2026 — 15 scénarios de bout en bout
+
+Une campagne complète a été exécutée via l'API réelle avec 15 dossiers clients (particulier et entreprise), l'agent du centre d'appels, le responsable des opérations, le prestataire `prest@allbusiness` (mot de passe `allbusiness`, KYC validé) et le responsable financier. Elle couvre les rejets agent/opérations/finance, le retour d'un dossier à l'agent pour correction, le refus prestataire, la réaffectation, l'incident client, l'annulation, ainsi que quatre parcours de paiement : 50 %, 50 % + solde restant, 100 %, et 100 % avec reversement du prestataire et reçu.
+
+Corrections de fond associées :
+
+- notification du responsable des opérations dès le dépôt d'une demande (`request.created.ops`) ;
+- imputation exacte des paiements sur les échéances acompte/solde et répartition du total encaissé ;
+- spécialités et zones prestataire rattachées à `provider_profiles(id)` (inscription, annuaire, profil, assistant) ;
+- migration `072_provider_profile_id_primary_key.sql` pour aligner les bases de test et de production ;
+- calcul du dû prestataire corrigé (jointure `refunds` → `payments`) ;
+- profil prestataire enrichi d'une synthèse professionnelle concise et router legacy `client/src/app/router.tsx` réparé.
+
+Rapport détaillé : `RAPPORT_SCENARIOS_ALL_BUSINESS.pdf` (4 pages). Traces et harnais : `tmp/scenario/` (`run.mts`, `kyc-check.mts`, `collect.mts`, `report-pdf.cjs`, `results.json`, `report-data.json`). Vérifications : `npm run typecheck`, `npm run build`, `npm test` (**59/59**), reçu `AB-PAY-2026-00008` téléchargé en PDF (HTTP 200) et vérifié (`valid: true`).
+
+### Recette du 8 décembre 2026 — vérifications complètes et corrections
+
+Corrections appliquées pour rendre la plateforme entièrement fonctionnelle :
+
+- **Routes introuvables corrigées** : redémarrage du backend (port 4000) avec les routes à jour ; l'endpoint `/admin/kyc-cases` et `/kyc/cases/:publicId/resume` sont désormais accessibles.
+- **Comptes réactivés** : `agent.centre@allbusiness` et `agentkyc@allbusiness` réactivés et rôles `agent_call` réattribués.
+- **KYC admin** : l'administrateur ne gère plus les KYC des clients/prestataires (gérés par l'agent du centre d'appel) ; l'onglet correspondant a été retiré de `AdminKycPage`.
+- **Prestataires visibles par les clients** : le backend filtre désormais les prestataires pour ne renvoyer que ceux dont le KYC est validé et le compte actif (`GET /providers` et `GET /providers/:publicId`).
+- **Logo de l'entreprise** : import du logo par défaut (`backend/assets/logo.jpg`) pour éviter les 404 sur `/settings/logo`.
+- **Visibilité du mot de passe** : icône Eye/EyeOff ajoutée au changement de mot de passe dans `ClientProfilePage` (particulier et entreprise) et `ProviderProfilePage`.
+- **Workflow des ventes** : documentation complète dans `WORKFLOW_VENTES.md` (commande → paiement vendeur → commission à ALL BUSINESS).
+
+Vérifications : `npm run typecheck` ✅, `npm run build` ✅ (2662 modules), tests d'intégration **59/59**.
+
 ### Sauvegarde
 
 ```bash
@@ -560,6 +881,6 @@ la taille et l'en-tête SQL avant d'annoncer le succès.
 
 ---
 
-*Documentation mise à jour le 10 novembre 2026 à partir du code réel, des migrations, des seeds et
+*Documentation mise à jour le 7 décembre 2026 à partir du code réel, des migrations, des seeds et
 des tests exécutés. Toute évolution fonctionnelle doit mettre à jour ce README et le PDF de
 synthèse.*

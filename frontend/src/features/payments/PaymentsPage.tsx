@@ -12,6 +12,10 @@ const METHODS = Object.entries(PAYMENT_METHOD_LABELS).map(([value, label]) => ({
 
 export function PaymentsPage() {
   const { can } = useAuth();
+  // Portée « all » pour les acteurs habilités (agent financier, responsable des
+  // opérations, administrateur) : sans elle l'API ne renvoie que les paiements
+  // qu'ils ont eux-mêmes enregistrés et la liste paraît vide.
+  const seeAll = can('payment.view_all', 'audit.view');
   const [items, setItems] = useState<PaymentItem[]>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -22,7 +26,7 @@ export function PaymentsPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await paymentsApi.list();
+      const res = await paymentsApi.list(seeAll ? { scope: 'all', pageSize: 100 } : undefined);
       const list = Array.isArray(res) ? res : res.items;
       setItems(list);
     } catch (err) {
@@ -30,7 +34,7 @@ export function PaymentsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [seeAll]);
 
   useEffect(() => { void load(); }, [load]);
 

@@ -1,8 +1,7 @@
-// Paramètres — compte, sécurité et mot de passe, notifications, affichage.
-import { useState } from 'react';
-import { Bell, CheckCircle2, LockKeyhole, Mail, Monitor, Moon, Sun } from 'lucide-react';
-import { ApiError } from '../../api/client';
-import { authApi, usersApi } from '../../api/endpoints';
+// Paramètres — compte, accessibilité, notifications, affichage.
+import { useEffect, useState } from 'react';
+import { Accessibility, Bell, CheckCircle2, Monitor, Moon, Save, Sun } from 'lucide-react';
+import { usersApi, type AccessibilityPrefs } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
 import { getStoredTheme, storeTheme, type ThemeChoice } from '../../styles/theme';
 import {
@@ -31,6 +30,21 @@ function readNotifs() {
   }
 }
 
+const A11Y_LABELS: { key: keyof AccessibilityPrefs; label: string; hint: string }[] = [
+  { key: 'largeText', label: 'Texte agrandi', hint: 'Augmente la taille du texte dans tout votre espace.' },
+  { key: 'highContrast', label: 'Contraste renforcé', hint: 'Renforce les bordures et les couleurs pour une meilleure lisibilité.' },
+  { key: 'reduceMotion', label: 'Réduire les animations', hint: 'Limite les transitions et effets de mouvement.' },
+  { key: 'underlineLinks', label: 'Souligner les liens', hint: 'Rend les liens plus faciles à repérer.' },
+];
+
+function applyAccessibility(prefs: AccessibilityPrefs) {
+  const root = document.documentElement;
+  root.dataset.a11yLarge = prefs.largeText ? '1' : '0';
+  root.dataset.a11yContrast = prefs.highContrast ? '1' : '0';
+  root.dataset.a11yReduce = prefs.reduceMotion ? '1' : '0';
+  root.dataset.a11yLinks = prefs.underlineLinks ? '1' : '0';
+}
+
 export function ClientSettingsPage() {
   const { user } = useAuth();
   const [theme, setTheme] = useState<ThemeChoice>(() => getStoredTheme());
@@ -38,17 +52,18 @@ export function ClientSettingsPage() {
   const [info, setInfo] = useState('');
   const [error, setError] = useState('');
 
-  const [pw, setPw] = useState({ current: '', next: '', confirm: '' });
-  const [pwBusy, setPwBusy] = useState(false);
-  const [pwError, setPwError] = useState('');
-  const [pwInfo, setPwInfo] = useState('');
+  const [a11y, setA11y] = useState<AccessibilityPrefs>({
+    largeText: false,
+    highContrast: false,
+    reduceMotion: false,
+    underlineLinks: false,
+    ...(user?.accessibility ?? {}),
+  });
+  const [a11ySaving, setA11ySaving] = useState(false);
 
-  const [emailForm, setEmailForm] = useState({ password: '', email: '' });
-  const [emailStage, setEmailStage] = useState<'idle' | 'awaiting'>('idle');
-  const [emailCode, setEmailCode] = useState('');
-  const [emailBusy, setEmailBusy] = useState(false);
-  const [emailError, setEmailError] = useState('');
-  const [emailInfo, setEmailInfo] = useState('');
+  useEffect(() => {
+    applyAccessibility(a11y);
+  }, [a11y]);
 
   const pickTheme = (choice: ThemeChoice) => {
     setTheme(choice);
@@ -65,70 +80,26 @@ export function ClientSettingsPage() {
     setInfo('Préférences de notifications enregistrées.');
   };
 
-  const changePassword = async (event: React.FormEvent) => {
-    event.preventDefault();
-    setPwError('');
-    setPwInfo('');
-    if (pw.next !== pw.confirm) {
-      setPwError('La confirmation ne correspond pas au nouveau mot de passe.');
-      return;
-    }
-    if (pw.next.length < 10 || !/[A-Z]/.test(pw.next) || !/[0-9]/.test(pw.next)) {
-      setPwError('10 caractères minimum, avec au moins une majuscule et un chiffre.');
-      return;
-    }
-    setPwBusy(true);
+  const saveAccessibility = async () => {
+    setA11ySaving(true);
+    setError('');
+    setInfo('');
     try {
-      await authApi.changePassword(pw.current, pw.next);
-      setPw({ current: '', next: '', confirm: '' });
-      setPwInfo('Mot de passe modifié. Les autres sessions ont été fermées.');
+      await usersApi.updateMe({ accessibility: a11y });
+      applyAccessibility(a11y);
+      setInfo('Paramètres d’accessibilité enregistrés sur votre compte.');
     } catch (err) {
-      setPwError(err instanceof ApiError ? err.message : 'Changement de mot de passe refusé.');
+      setError(errorMessage(err, 'L’enregistrement des paramètres d’accessibilité a échoué.'));
     } finally {
-      setPwBusy(false);
-    }
-  };
-
-  const requestEmail = async (event: React.FormEvent) => {
-    event.preventDefault();
-    setEmailError('');
-    setEmailInfo('');
-    setEmailBusy(true);
-    try {
-      await usersApi.requestEmailChange(emailForm.password, emailForm.email.trim());
-      setEmailStage('awaiting');
-      setEmailInfo(`Un code a été envoyé à ${emailForm.email.trim()}. Saisissez-le pour confirmer le changement.`);
-    } catch (err) {
-      setEmailError(errorMessage(err, 'Demande refusée.'));
-    } finally {
-      setEmailBusy(false);
-    }
-  };
-
-  const confirmEmail = async (event: React.FormEvent) => {
-    event.preventDefault();
-    setEmailError('');
-    setEmailInfo('');
-    setEmailBusy(true);
-    try {
-      const res = await usersApi.confirmEmailChange(emailCode.trim());
-      setEmailStage('idle');
-      setEmailCode('');
-      setEmailForm({ password: '', email: '' });
-      setEmailInfo(`Adresse mise à jour : ${res.email}.`);
-    } catch (err) {
-      setEmailError(errorMessage(err, 'Code invalide ou expiré.'));
-    } finally {
-      setEmailBusy(false);
+      setA11ySaving(false);
     }
   };
 
   return (
     <>
       <CPageHead
-        eyebrow="Mon compte"
         title="Paramètres"
-        subtitle="Sécurité, adresse e-mail, notifications et apparence de votre espace client."
+        subtitle="Accessibilité, notifications et apparence de votre espace client."
       />
 
       {error ? <CAlert kind="error">{error}</CAlert> : null}
@@ -144,60 +115,35 @@ export function ClientSettingsPage() {
             <div className="cp-kv"><span>Statut</span><strong>{user?.status === 'active' ? 'Actif' : user?.status}</strong></div>
           </CPanel>
 
-          <CPanel title="Sécurité et mot de passe" subtitle="Choisissez un mot de passe robuste." action={<LockKeyhole size={17} />}>
-            {pwInfo ? <CAlert kind="success">{pwInfo}</CAlert> : null}
-            {pwError ? <CAlert kind="error">{pwError}</CAlert> : null}
-            <form onSubmit={changePassword}>
-              <label className="cp-field">
-                <span>Mot de passe actuel *</span>
-                <input type="password" className="cp-input" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} autoComplete="current-password" required />
+          <CPanel title="Accessibilité" subtitle="Adaptez l’affichage à vos besoins." action={<Accessibility size={17} />}>
+            {A11Y_LABELS.map((item) => (
+              <label
+                key={item.key}
+                style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 0', borderBottom: '1px solid var(--cp-line)', cursor: 'pointer' }}
+              >
+                <input
+                  type="checkbox"
+                  checked={Boolean(a11y[item.key])}
+                  onChange={() => setA11y((prev) => ({ ...prev, [item.key]: !prev[item.key] }))}
+                  style={{ marginTop: 3 }}
+                />
+                <span>
+                  <strong style={{ display: 'block', fontSize: 12.9 }}>{item.label}</strong>
+                  <small className="cp-hint">{item.hint}</small>
+                </span>
               </label>
-              <div className="cp-form-grid">
-                <label className="cp-field">
-                  <span>Nouveau mot de passe *</span>
-                  <input type="password" className="cp-input" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} autoComplete="new-password" required />
-                </label>
-                <label className="cp-field">
-                  <span>Confirmation *</span>
-                  <input type="password" className="cp-input" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} autoComplete="new-password" required />
-                </label>
-              </div>
-              <p className="cp-hint">10 caractères minimum, une majuscule et un chiffre.</p>
-              <button type="submit" className="cp-btn cp-btn--primary" style={{ marginTop: 10 }} disabled={pwBusy || !pw.current || !pw.next || !pw.confirm}>
-                {pwBusy ? 'Modification…' : 'Modifier le mot de passe'}
+            ))}
+            <div className="cp-row" style={{ marginTop: 14 }}>
+              <button
+                type="button"
+                className="cp-btn cp-btn--primary"
+                disabled={a11ySaving}
+                onClick={() => void saveAccessibility()}
+              >
+                <Save size={15} /> {a11ySaving ? 'Enregistrement…' : 'Enregistrer'}
               </button>
-            </form>
-          </CPanel>
-
-          <CPanel title="Adresse e-mail" subtitle="Changement sécurisé avec code de vérification." action={<Mail size={17} />}>
-            {emailInfo ? <CAlert kind="info">{emailInfo}</CAlert> : null}
-            {emailError ? <CAlert kind="error">{emailError}</CAlert> : null}
-            {emailStage === 'idle' ? (
-              <form onSubmit={requestEmail}>
-                <div className="cp-form-grid">
-                  <label className="cp-field">
-                    <span>Mot de passe actuel *</span>
-                    <input type="password" className="cp-input" value={emailForm.password} onChange={(e) => setEmailForm({ ...emailForm, password: e.target.value })} required />
-                  </label>
-                  <label className="cp-field">
-                    <span>Nouvelle adresse e-mail *</span>
-                    <input type="email" className="cp-input" value={emailForm.email} onChange={(e) => setEmailForm({ ...emailForm, email: e.target.value })} required />
-                  </label>
-                </div>
-                <button type="submit" className="cp-btn cp-btn--secondary" disabled={emailBusy || !emailForm.password || !emailForm.email}>Recevoir le code</button>
-              </form>
-            ) : (
-              <form onSubmit={confirmEmail}>
-                <label className="cp-field">
-                  <span>Code reçu sur la nouvelle adresse *</span>
-                  <input className="cp-input" value={emailCode} onChange={(e) => setEmailCode(e.target.value.replace(/[^0-9]/g, ''))} placeholder="123456" required />
-                </label>
-                <div className="cp-row">
-                  <button type="submit" className="cp-btn cp-btn--primary" disabled={emailBusy || emailCode.length < 4}>{emailBusy ? 'Vérification…' : 'Confirmer'}</button>
-                  <button type="button" className="cp-btn cp-btn--ghost" onClick={() => { setEmailStage('idle'); setEmailError(''); setEmailInfo(''); }}>Annuler</button>
-                </div>
-              </form>
-            )}
+              <span className="cp-hint">Vos réglages sont conservés sur votre compte.</span>
+            </div>
           </CPanel>
         </div>
 
@@ -231,12 +177,6 @@ export function ClientSettingsPage() {
               </label>
             ))}
             <p className="cp-hint" style={{ marginTop: 10 }}>Les préférences de notifications sont conservées sur cet appareil. Les alertes critiques de sécurité restent toujours actives.</p>
-          </CPanel>
-
-          <CPanel title="Confidentialité" subtitle="Données et documents.">
-            <p className="cp-hint">
-              Vos dossiers ne sont visibles que par vous et les agents autorisés. Les pièces KYC sont stockées de façon privée et chaque consultation est journalisée.
-            </p>
           </CPanel>
         </div>
       </div>

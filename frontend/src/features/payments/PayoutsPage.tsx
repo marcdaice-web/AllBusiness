@@ -3,11 +3,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { ApiError } from '../../api/client';
 import { payoutsApi, type PayoutItem } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
+import { ProviderEarningsPage } from '../prestataire/ProviderEarningsPage';
 import { Alert, Badge, Button, Empty, Input, Modal, PageHeader, Spinner, DataTable } from '../../components/ui';
 import { statusLabel, formatFcfa } from '../../common/format';
+import { CommissionBaremeCard } from '../finance/finance-shared';
 
 export function PayoutsPage() {
-  const { can } = useAuth();
+  const { can, hasAnyRole, roles } = useAuth();
   const [items, setItems] = useState<PayoutItem[]>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -57,6 +59,7 @@ export function PayoutsPage() {
     }
   };
 
+  if (roles.includes('provider')) return <ProviderEarningsPage />;
   if (loading) return <Spinner label="Chargement des reversements…" />;
 
   return (
@@ -121,6 +124,14 @@ export function PayoutsPage() {
       </Modal>
       {items.some((p) => p.status === 'pending_validation') ? (
         <p className="card-note">Un montant ≥ seuil exige un valideur DIFFÉRENT du préparateur (R4) — l'attente apparaît dans la statut.</p>
+      ) : null}
+
+      {hasAnyRole('provider') ? (
+        <CommissionBaremeCard
+          category="prestataires"
+          title="Commission — barème des prestataires"
+          subtitle="Taux et tranches de commission qui vous sont applicables, mis à jour par le responsable financier."
+        />
       ) : null}
     </>
   );

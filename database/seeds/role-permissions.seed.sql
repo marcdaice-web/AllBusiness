@@ -35,14 +35,15 @@ SELECT r.id, p.id FROM roles r JOIN permissions p ON p.code IN
 ('request.view_all','request.assign','request.update','message.participate',
  'ticket.create','ticket.handle','dashboard.operational','export.run','catalog.view',
  'mission.view_all','mission.create_order','mission.send_order',
- 'provider.view_all','provider.search')
+ 'provider.view_all','provider.search','kyc.view_queue','kyc.review')
 WHERE r.code = 'agent_call';
 
 -- Superviseur : contrôle qualité + escalation (pas de droits financiers)
 INSERT IGNORE INTO role_permissions (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p ON p.code IN
 ('request.view_all','request.assign','request.update','mission.view_all','mission.hold',
- 'message.participate','ticket.handle','dashboard.operational','export.run','audit.view','catalog.view')
+ 'message.participate','ticket.handle','dashboard.operational','export.run','audit.view','catalog.view',
+ 'kyc.view_queue','kyc.review')
 WHERE r.code = 'supervisor_call';
 
 -- Agent KYC : consultations sensibles journalisées
@@ -76,7 +77,7 @@ SELECT r.id, p.id FROM roles r JOIN permissions p ON p.code IN
  'payout.view_all','payout.validate','payout.prepare','commission.view','receipt.view_all',
  'receipt.cancel','finance.accounts','finance.balances','finance.journal','finance.reconcile',
  'finance.transfer','dashboard.operational','dashboard.financial','export.run',
- 'ticket.handle','message.participate','notification.manage')
+ 'ticket.handle','message.participate','message.moderate','notification.manage')
 WHERE r.code = 'admin';
 
 -- Responsable des opérations (§4.9) — RÉTABLI le 03/11 : pilote les demandes et les
@@ -87,7 +88,7 @@ SELECT r.id, p.id FROM roles r JOIN permissions p ON p.code IN
 ('request.view_all','request.assign','request.update','mission.view_all',
  'mission.create_order','mission.send_order','mission.hold','mission.cancel','mission.close',
  'mission.confirm','mission.manage_template','provider.view_all','provider.search','catalog.view',
- 'dashboard.operational','export.run','message.participate')
+ 'dashboard.operational','export.run','message.participate','message.moderate')
 WHERE r.code = 'ops_manager';
 
 -- Responsable financier / second valideur (§4.11) — RÉTABLI le 03/11 : examine et
@@ -96,7 +97,7 @@ WHERE r.code = 'ops_manager';
 INSERT IGNORE INTO role_permissions (role_id, permission_id)
 SELECT r.id, p.id FROM roles r JOIN permissions p ON p.code IN
 ('payment.view_all','payment.validate','payout.view_all','payout.validate',
- 'commission.view','sale.view_all','receipt.view_all','finance.accounts','finance.balances',
+ 'commission.view','commission.manage','sale.view_all','receipt.view_all','finance.accounts','finance.balances',
  'finance.journal','finance.reconcile','mission.view_all',
  'dashboard.financial','export.run','message.participate')
 WHERE r.code = 'finance_validator';

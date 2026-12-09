@@ -4,19 +4,24 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  ArrowRight, CheckCircle2, ClipboardList, FileText, Megaphone, MessageSquare,
-  Package, PlusCircle, Receipt, ShieldCheck, ShoppingBag, ShoppingCart, TrendingUp, Wallet,
+  AlertTriangle, ArrowRight, Banknote, Bell, CheckCircle2, ClipboardList, FileText, Inbox,
+  Megaphone, MessageSquare, Package, PlusCircle, Receipt, ShieldCheck, ShoppingBag,
+  ShoppingCart, TrendingUp, UserRound, Wallet, XCircle,
 } from 'lucide-react';
 import {
-  Cell, Pie, PieChart, ResponsiveContainer, Tooltip, Bar, BarChart, XAxis, YAxis, CartesianGrid,
+  Area, AreaChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, Bar, BarChart,
+  XAxis, YAxis, CartesianGrid,
 } from 'recharts';
 import { useAuth } from '../../auth/AuthContext';
 import {
-  kycApi, missionsApi, paymentsApi, productsApi, receiptsApi, requestsApi, supportApi,
-  type ConversationItem, type MissionDetail, type MyKycCase, type PaymentItem, type ProductItem,
-  type ProductSale, type ReceiptItem, type RequestItem, type SupportTicket,
+  kycApi, missionsApi, notificationsApi, paymentsApi, payoutsApi, productsApi, receiptsApi,
+  requestsApi, supportApi,
+  type ConversationItem, type MissionDetail, type MyKycCase, type NotificationItem,
+  type PaymentItem, type PayoutItem, type ProductItem, type ProductSale, type ReceiptItem,
+  type RequestItem, type SupportTicket,
 } from '../../api/endpoints';
-import { formatDate, formatFcfa, statusLabel } from '../../common/format';
+import { formatDate, formatDateTime, formatFcfa, statusLabel } from '../../common/format';
+import './provider-dashboard.css';
 
 const ACTIVE = ['order_sent', 'accepted', 'deposit_pending', 'in_progress', 'on_hold', 'evidence_submitted', 'awaiting_client_confirmation'];
 const DONE = ['completed', 'closed'];
@@ -100,6 +105,7 @@ export function ClientDashboard() {
     return () => { alive = false; };
   }, []);
 
+  const [range, setRange] = useState<'today' | '7' | '30' | '90'>('7');
   const stats = useMemo(() => {
     const paid = payments.filter((p) => CONFIRMED.includes(p.status)).reduce((s, p) => s + Number(p.amount || 0), 0);
     const paidByMission = new Map<string, number>();
@@ -111,14 +117,43 @@ export function ClientDashboard() {
       .reduce((sum, m) => sum + Math.max(0, Number(m.amount || 0) - (paidByMission.get(m.publicId) ?? 0)), 0);
     return {
       submitted: requests.length,
+      waiting: requests.filter((r) => r.status === 'submitted').length,
       processing: requests.filter((r) => ['submitted', 'in_review', 'assigned', 'mission_created'].includes(r.status)).length,
       running: missions.filter((m) => ACTIVE.includes(m.status)).length,
-      toConfirm: missions.filter((m) => ['evidence_submitted', 'awaiting_client_confirmation'].includes(m.status)).length,
+      done: missions.filter((m) => DONE.includes(m.status)).length,
       paid,
+      pendingPayments: payments.filter((p) => !CONFIRMED.includes(p.status) && p.status !== 'failed' && p.status !== 'cancelled').length,
       due,
       claims: tickets.filter((t) => t.status === 'open' || t.status === 'in_progress').length,
     };
   }, [requests, missions, payments, tickets]);
+
+  const requestDonut = useMemo(() => {
+    const items = [
+      { name: 'Soumises', value: requests.filter((r) => r.status === 'submitted').length, color: '#f59e0b' },
+      { name: 'En traitement', value: requests.filter((r) => ['in_review', 'assigned', 'mission_created'].includes(r.status)).length, color: '#2563eb' },
+      { name: 'Terminées', value: requests.filter((r) => ['done', 'closed'].includes(r.status)).length, color: '#10b981' },
+    ];
+    return items.some((d) => d.value > 0) ? items : [{ name: 'Aucune', value: 1, color: '#cbd5e1' }];
+  }, [requests]);
+
+  const financialTrend = useMemo(() => {
+    const days = range === 'today' ? 1 : range === '7' ? 7 : range === '30' ? 30 : 90;
+    const now = new Date();
+    const buckets: { label: string; value: number }[] = [];
+    for (let i = days - 1; i >= 0; i -= 1) {
+      const d = new Date(now); d.setDate(now.getDate() - i);
+      const key = d.toISOString().slice(0, 10);
+      const label = days <= 7
+        ? d.toLocaleDateString('fr-FR', { weekday: 'short' })
+        : d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
+      const value = payments
+        .filter((p) => CONFIRMED.includes(p.status) && String(p.createdAt ?? '').slice(0, 10) === key)
+        .reduce((s, p) => s + Number(p.amount || 0), 0);
+      buckets.push({ label, value });
+    }
+    return buckets;
+  }, [payments, range]);
 
   const companyName = user?.businessName?.trim() || 'Votre entreprise';
   const recentRequests = requests.slice(0, 4);
@@ -137,10 +172,72 @@ export function ClientDashboard() {
       />
 
       <div className="stat-grid" style={{ marginBottom: 18 }}>
-        <Stat icon={FileText} label="Demandes de l’entreprise" value={stats.submitted} foot={`${stats.processing} en traitement`} />
-        <Stat icon={ClipboardList} label="Missions en cours" value={stats.running} foot={`${stats.toConfirm} à confirmer`} />
-        <Stat icon={Wallet} label="Total réglé" value={formatFcfa(stats.paid)} foot={`Solde restant : ${formatFcfa(stats.due)}`} />
+        <Stat icon={FileText} label="Demandes entreprise" value={stats.submitted} foot={`${stats.processing} en traitement`} />
+        <Stat icon={FileText} label="Demandes en attente" value={stats.waiting} foot="En attente de prise en charge" />
+        <Stat icon={ClipboardList} label="Missions en cours" value={stats.running} foot="Interventions actives" />
+        <Stat icon={CheckCircle2} label="Missions terminées" value={stats.done} foot="Clôturées" />
+        <Stat icon={Wallet} label="Paiements en attente" value={stats.pendingPayments} foot={`Solde restant : ${formatFcfa(stats.due)}`} />
         <Stat icon={ShieldCheck} label="Réclamations ouvertes" value={stats.claims} foot="Suivi par l'agent" />
+      </div>
+
+      <div className="grid-2" style={{ alignItems: 'start', marginBottom: 18 }}>
+        <section className="card">
+          <div className="section-head" style={{ marginTop: 0 }}>
+            <h2>Répartition des demandes par statut</h2>
+            <span className="badge badge--neutral">Total {stats.submitted}</span>
+          </div>
+          <div style={{ position: 'relative', height: 220 }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie data={requestDonut} dataKey="value" nameKey="name" innerRadius={62} outerRadius={86} paddingAngle={3} stroke="none">
+                  {requestDonut.map((d, i) => <Cell key={i} fill={d.color} />)}
+                </Pie>
+                <Tooltip />
+              </PieChart>
+            </ResponsiveContainer>
+            <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', pointerEvents: 'none' }}>
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: 26, fontWeight: 800, color: 'var(--cl-ink)' }}>{stats.submitted}</div>
+                <div style={{ fontSize: 11, color: 'var(--cl-muted)' }}>demandes</div>
+              </div>
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 8 }}>
+            {requestDonut.map((d) => (
+              <span key={d.name} className="chip"><i style={{ width: 9, height: 9, borderRadius: 99, background: d.color }} /> {d.name} · {d.value}</span>
+            ))}
+          </div>
+        </section>
+
+        <section className="card">
+          <div className="section-head" style={{ marginTop: 0 }}>
+            <h2>Évolution financière</h2>
+            <div style={{ display: 'flex', gap: 6 }}>
+              {(['today', '7', '30', '90'] as const).map((r) => (
+                <button key={r} type="button" className={`btn btn--sm ${range === r ? 'btn--primary' : 'btn--ghost'}`} onClick={() => setRange(r)}>
+                  {r === 'today' ? "Aujourd'hui" : r === '7' ? '7 jours' : r === '30' ? '30 jours' : '90 jours'}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div style={{ height: 220 }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={financialTrend} margin={{ top: 10, right: 10, bottom: 0, left: -20 }}>
+                <defs>
+                  <linearGradient id="ent-fin" x1="0" x2="0" y1="0" y2="1">
+                    <stop offset="0%" stopColor="#2563eb" stopOpacity={0.28} />
+                    <stop offset="100%" stopColor="#2563eb" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--cl-line)" vertical={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 10 }} stroke="var(--cl-muted)" />
+                <YAxis tick={{ fontSize: 10 }} stroke="var(--cl-muted)" width={60} />
+                <Tooltip formatter={(v) => formatFcfa(Number(v ?? 0))} />
+                <Area type="monotone" dataKey="value" stroke="#2563eb" strokeWidth={2.2} fill="url(#ent-fin)" />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
       </div>
 
       <div className="grid-2" style={{ alignItems: 'start' }}>
@@ -205,7 +302,7 @@ export function ClientDashboard() {
 }
 
 /* ================================== PRESTATAIRE ================================== */
-export function ProviderDashboard() {
+function ProviderDashboardLegacy() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [missions, setMissions] = useState<MissionDetail[]>([]);
@@ -347,6 +444,262 @@ export function ProviderDashboard() {
         </section>
       </div>
     </>
+  );
+}
+
+/* ================================== PRESTATAIRE ================================== */
+export function ProviderDashboard() {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [missions, setMissions] = useState<MissionDetail[]>([]);
+  const [payouts, setPayouts] = useState<PayoutItem[]>([]);
+  const [notifs, setNotifs] = useState<NotificationItem[]>([]);
+  const [kyc, setKyc] = useState<MyKycCase | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const [m, p, n, k] = await Promise.all([
+        missionsApi.list().catch(() => null),
+        payoutsApi.list().catch(() => null),
+        notificationsApi.list({ page: 1, pageSize: 30 }).catch(() => null),
+        kycApi.me().catch(() => [] as MyKycCase[]),
+      ]);
+      if (!alive) return;
+      setMissions(asList(m));
+      setPayouts(asList(p));
+      setNotifs(asList(n));
+      setKyc(Array.isArray(k) ? k[0] ?? null : null);
+      setLoading(false);
+    })();
+    return () => { alive = false; };
+  }, []);
+
+  const received = missions.filter((m) => m.status === 'order_sent').length;
+  const accepted = missions.filter((m) => ['accepted', 'deposit_pending', 'in_progress', 'on_hold', 'evidence_submitted', 'awaiting_client_confirmation'].includes(m.status)).length;
+  const rejected = missions.filter((m) => m.status === 'refused').length;
+  const completed = missions.filter((m) => ['completed', 'closed'].includes(m.status)).length;
+  const pendingPayouts = payouts.filter((p) => !['paid', 'rejected', 'failed'].includes(p.status)).reduce((sum, p) => sum + Number(p.amount || 0), 0);
+  const paidPayouts = payouts.filter((p) => p.status === 'paid').reduce((sum, p) => sum + Number(p.amount || 0), 0);
+  const totalMissions = missions.length;
+
+  const decisionDonut = [
+    { name: 'Reçues', value: received, color: '#f59e0b' },
+    { name: 'Acceptées', value: accepted, color: '#2563eb' },
+    { name: 'Rejetées', value: rejected, color: '#ef4444' },
+  ];
+  const executionDonut = [
+    { name: 'En cours', value: missions.filter((m) => ['in_progress', 'on_hold', 'evidence_submitted', 'awaiting_client_confirmation'].includes(m.status)).length, color: '#0ea5e9' },
+    { name: 'Terminées', value: completed, color: '#10b981' },
+    { name: 'En attente', value: received + missions.filter((m) => ['accepted', 'deposit_pending'].includes(m.status)).length, color: '#8b5cf6' },
+  ];
+
+  const trend = useMemo(() => {
+    const months: { key: string; label: string; value: number }[] = [];
+    const now = new Date();
+    for (let i = 5; i >= 0; i -= 1) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      months.push({
+        key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`,
+        label: d.toLocaleDateString('fr-FR', { month: 'short' }),
+        value: 0,
+      });
+    }
+    for (const m of missions) {
+      const d = new Date(m.createdAt);
+      if (Number.isNaN(d.getTime())) continue;
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const slot = months.find((x) => x.key === key);
+      if (slot) slot.value += 1;
+    }
+    return months;
+  }, [missions]);
+
+  const activities = useMemo(() => {
+    const rows: { id: string; date: string; title: string; detail: string; link: string }[] = [];
+    for (const m of missions) {
+      for (const h of m.history ?? []) {
+        rows.push({
+          id: `h-${m.publicId}-${h.id}`,
+          date: h.createdAt,
+          title: `${m.publicId} · ${statusLabel('mission', h.toStatus)}`,
+          detail: h.reason || m.title || 'Mise à jour de la mission',
+          link: `/missions/${m.publicId}`,
+        });
+      }
+    }
+    for (const p of payouts) {
+      rows.push({
+        id: `p-${p.publicId}`,
+        date: p.paidAt ?? p.createdAt,
+        title: `Reversement ${statusLabel('payout', p.status)}`,
+        detail: `${p.missionPublicId} · ${formatFcfa(p.amount)}`,
+        link: '/reversements',
+      });
+    }
+    return rows.sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 5);
+  }, [missions, payouts]);
+
+  const name = `${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim() || user?.businessName?.trim() || 'Prestataire';
+  const kycOk = kyc?.status === 'approved';
+  const unread = notifs.filter((n) => n.status !== 'delivered' && n.status !== 'read').length;
+
+  const widgets = [
+    { label: 'Missions reçues', value: received, foot: 'En attente de votre décision', icon: Inbox, path: '/missions', tone: 'warn' },
+    { label: 'Missions acceptées', value: accepted, foot: 'Ordres signés ou en exécution', icon: CheckCircle2, path: '/missions', tone: 'blue' },
+    { label: 'Missions rejetées', value: rejected, foot: 'Motifs transmis aux opérations', icon: XCircle, path: '/missions', tone: 'red' },
+    { label: 'Missions terminées', value: completed, foot: 'Exécution confirmée ou clôturée', icon: ClipboardList, path: '/missions', tone: 'green' },
+    { label: 'Reversements en attente', value: formatFcfa(pendingPayouts), foot: `${payouts.filter((p) => !['paid', 'rejected', 'failed'].includes(p.status)).length} opération(s)`, icon: Wallet, path: '/reversements', tone: 'violet' },
+    { label: 'Reversements effectués', value: formatFcfa(paidPayouts), foot: `${payouts.filter((p) => p.status === 'paid').length} opération(s) payée(s)`, icon: Banknote, path: '/reversements', tone: 'teal' },
+  ];
+
+  return (
+    <div className="pdash">
+      <Hero
+        eyebrow="Espace prestataire"
+        title={`Bonjour, ${name}.`}
+        text="Consultez vos missions, suivez vos reversements et votre profil professionnel."
+        actions={[
+          { label: 'Mes missions', icon: ClipboardList, onClick: () => navigate('/missions') },
+          { label: 'Mon profil', icon: UserRound, onClick: () => navigate('/profil'), secondary: true },
+        ]}
+      />
+
+      {!kycOk ? (
+        <div className="alert alert--warning" style={{ marginBottom: 14 }}>
+          <ShieldCheck size={16} />
+          <span>
+            {kyc ? `Dossier KYC : ${statusLabel('kyc', kyc.status)}.` : 'Aucun dossier KYC soumis.'} Sans validation, aucune mission ne peut vous être attribuée.{' '}
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => navigate('/profil')}>Compléter mon dossier</button>
+          </span>
+        </div>
+      ) : null}
+
+      <div className="pdash-widgets">
+        {widgets.map((widget) => {
+          const Icon = widget.icon;
+          return (
+            <button key={widget.label} type="button" className={`pdash-widget pdash-widget--${widget.tone}`} onClick={() => navigate(widget.path)}>
+              <span className="pdash-widget__icon"><Icon size={17} /></span>
+              <span className="pdash-widget__value">{widget.value}</span>
+              <span className="pdash-widget__label">{widget.label}</span>
+              <span className="pdash-widget__foot">{widget.foot}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="pdash-charts">
+        <section className="card pdash-chart">
+          <div className="pdash-chart__head"><h2>Exécution des missions</h2><span className="pdash-total">{totalMissions} missions</span></div>
+          <div className="pdash-chart__body">
+            <ResponsiveContainer width="100%" height={190}>
+              <PieChart>
+                <Pie data={executionDonut.some((d) => d.value) ? executionDonut : [{ name: 'Aucune', value: 1, color: '#cbd5e1' }]} dataKey="value" innerRadius={58} outerRadius={82} paddingAngle={3} stroke="none">
+                  {(executionDonut.some((d) => d.value) ? executionDonut : [{ color: '#cbd5e1' }]).map((entry, index) => <Cell key={index} fill={entry.color} />)}
+                </Pie>
+                <Tooltip />
+              </PieChart>
+            </ResponsiveContainer>
+            <div className="pdash-chart__center"><strong>{totalMissions}</strong><small>missions</small></div>
+          </div>
+          <div className="pdash-legend">{executionDonut.map((d) => <span key={d.name}><i style={{ background: d.color }} /> {d.name} · {d.value}</span>)}</div>
+        </section>
+
+        <section className="card pdash-chart pdash-chart--trend">
+          <div className="pdash-chart__head"><h2>Activité des 6 derniers mois</h2><span className="pdash-total">Montée / descente</span></div>
+          <div style={{ height: 214, marginTop: 4 }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={trend} margin={{ top: 12, right: 10, bottom: 0, left: -22 }}>
+                <defs>
+                  <linearGradient id="pdash-area" x1="0" x2="0" y1="0" y2="1">
+                    <stop offset="0%" stopColor="#2563eb" stopOpacity={0.28} />
+                    <stop offset="100%" stopColor="#2563eb" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--cl-line)" vertical={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 10.5 }} stroke="var(--cl-muted)" />
+                <YAxis allowDecimals={false} tick={{ fontSize: 10.5 }} stroke="var(--cl-muted)" width={34} />
+                <Tooltip formatter={(value) => [`${Number(value)} mission(s)`, 'Missions reçues']} />
+                <Area type="monotone" dataKey="value" stroke="#2563eb" strokeWidth={2.4} fill="url(#pdash-area)" />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+      </div>
+
+      <div className="pdash-bottom">
+        <section className="card pdash-quick">
+          <div className="pdash-chart__head"><h2>Accès rapides</h2></div>
+          <div className="pdash-quick__grid">
+            {[
+              { label: 'Mes missions', hint: `${received} à traiter`, icon: ClipboardList, path: '/missions' },
+              { label: 'Incidents et assistance', hint: 'Déclarer et suivre', icon: AlertTriangle, path: '/support' },
+              { label: 'Rémunérations', hint: formatFcfa(pendingPayouts), icon: Wallet, path: '/reversements' },
+              { label: 'Mon profil', hint: kycOk ? 'KYC validé' : 'Compléter le KYC', icon: UserRound, path: '/profil' },
+            ].map((quick) => {
+              const Icon = quick.icon;
+              return (
+                <button key={quick.label} type="button" className="pdash-quick__item" onClick={() => navigate(quick.path)}>
+                  <span className="pdash-widget__icon"><Icon size={16} /></span>
+                  <span><b>{quick.label}</b><small>{quick.hint}</small></span>
+                  <ArrowRight size={15} />
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className="card pdash-ops">
+          <div className="pdash-chart__head">
+            <h2>Opérations effectuées</h2>
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => navigate('/historique-missions')}>Tout voir</button>
+          </div>
+          {loading ? <div className="spinner"><span aria-hidden="true" /> Chargement…</div> : null}
+          {!loading && activities.length === 0 ? <div className="empty-state">Aucune opération enregistrée.</div> : null}
+          <div className="pdash-ops__list">
+            {activities.map((activity) => (
+              <button key={activity.id} type="button" onClick={() => navigate(activity.link)} className="pdash-ops__row">
+                <span className="pdash-ops__dot" />
+                <span><b>{activity.title}</b><small>{formatDateTime(activity.date)} · {activity.detail}</small></span>
+              </button>
+            ))}
+          </div>
+        </section>
+      </div>
+
+      <div className="pdash-bottom">
+        <section className="card pdash-notifs">
+          <div className="pdash-chart__head">
+            <h2><Bell size={15} /> Dernières notifications</h2>
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => navigate('/notifications')}>Tout voir{unread ? ` (${unread})` : ''}</button>
+          </div>
+          {notifs.length === 0 ? <div className="empty-state">Aucune notification.</div> : null}
+          <div className="pdash-ops__list">
+            {notifs.slice(0, 5).map((notif) => (
+              <button key={notif.id} type="button" onClick={() => navigate(notif.link || '/notifications')} className="pdash-ops__row">
+                <span className={`pdash-ops__dot${notif.status === 'read' || notif.status === 'delivered' ? '' : ' is-new'}`} />
+                <span><b>{notif.title}</b><small>{formatDateTime(notif.createdAt)} · {notif.body}</small></span>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="card pdash-notifs">
+          <div className="pdash-chart__head"><h2>Activités récentes</h2><button type="button" className="btn btn--ghost btn--sm" onClick={() => navigate('/historique-missions')}>Historique</button></div>
+          <div className="pdash-ops__list">
+            {activities.map((activity) => (
+              <button key={`recent-${activity.id}`} type="button" onClick={() => navigate(activity.link)} className="pdash-ops__row">
+                <span className="pdash-ops__dot" />
+                <span><b>{activity.detail}</b><small>{formatDateTime(activity.date)} · {activity.title}</small></span>
+              </button>
+            ))}
+            {!loading && activities.length === 0 ? <div className="empty-state">Aucune activité récente.</div> : null}
+          </div>
+        </section>
+      </div>
+    </div>
   );
 }
 

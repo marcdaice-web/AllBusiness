@@ -3,6 +3,7 @@
 // échanges et justificatifs, demande d'explications, traitement, résolution,
 // rejet motivé et clôture.
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useAutoDismiss } from '../../common/hooks/useAutoDismiss';
 import {
   AlertTriangle,
   ArrowRight,
@@ -49,7 +50,9 @@ export function OpsClaimsPage() {
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  useAutoDismiss(error, setError);
   const [notice, setNotice] = useState('');
+  useAutoDismiss(notice, setNotice);
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('');

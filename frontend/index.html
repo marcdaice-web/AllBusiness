@@ -6,7 +6,11 @@
 <meta name="theme-color" content="#101d2c" />
 <meta name="description" content="ALL BUSINESS — plateforme de mise en relation économique (Congo-Brazzaville)" />
 <title>ALL BUSINESS</title>
-<!-- Typographie 100 % système : AUCUNE dépendance réseau (les polices chargées en ligne faisaient échouer le premier rendu sur un réseau lent/coupé). -->
+<!-- Typographie auto-hébergée : aucune dépendance réseau au premier rendu.
+     Manrope/DM Sans (vitrine publique) sont servies depuis /fonts/*.woff2 ;
+     les espaces internes gardent leur pile système. -->
+<link rel="preload" href="/fonts/dm-sans-400.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="preload" href="/fonts/manrope-800.woff2" as="font" type="font/woff2" crossorigin />
 </head>
 <body>
 <div id="root"></div>

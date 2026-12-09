@@ -21,18 +21,91 @@ export function resolveApiUrl(path: string | null | undefined): string | null {
 
 let accessToken: string | null = localStorage.getItem('ab_access_token');
 let onUnauthorized: (() => void) | null = null;
+let refreshing: Promise<boolean> | null = null;
+
+/**
+ * Marqueur de session (non sensible) : posé à chaque connexion réussie pour
+ * savoir si ce navigateur possède un cookie de renouvellement `ab_refresh`.
+ * Sans lui, chaque visite anonyme tentait un appel `/auth/refresh` voué au
+ * 401 (« Aucune session à renouveler ») dans la console, alors qu'il n'y a
+ * tout simplement aucune session à restaurer.
+ */
+const SESSION_MARKER = 'ab_has_session';
+
+export function hasRefreshSession(): boolean {
+  return localStorage.getItem(SESSION_MARKER) === '1';
+}
+
+function setSessionMarker(present: boolean): void {
+  if (present) localStorage.setItem(SESSION_MARKER, '1');
+  else localStorage.removeItem(SESSION_MARKER);
+}
+
+// Sessions ouvertes avant l'introduction du marqueur : la présence d'un jeton
+// d'accès en mémoire implique une connexion réussie, donc un cookie de
+// renouvellement doit exister — on pose le marqueur pour ne pas les casser.
+if (accessToken) setSessionMarker(true);
 
 export const tokenStore = {
   get: () => accessToken ?? '',
   set(token: string | null): void {
     accessToken = token;
-    if (token) localStorage.setItem('ab_access_token', token);
-    else localStorage.removeItem('ab_access_token');
+    if (token) {
+      localStorage.setItem('ab_access_token', token);
+      setSessionMarker(true);
+    } else {
+      localStorage.removeItem('ab_access_token');
+      setSessionMarker(false);
+    }
   },
   setUnauthorizedHandler(handler: (() => void) | null): void {
     onUnauthorized = handler;
   },
 };
+
+/**
+ * Renouvellement silencieux de la session à partir du cookie httpOnly `ab_refresh`.
+ * Le jeton d'accès vit 8 h ; sans ce renouvellement, un simple rafraîchissement
+ * après expiration (ou une coupure réseau) déconnectait l'utilisateur alors que sa
+ * session serveur (7 jours) était toujours valide.
+ * Un seul renouvellement est exécuté à la fois, quel que soit le nombre d'appels 401.
+ * Sans marqueur de session (visiteur jamais connecté), on ne fait aucun appel
+ * réseau : il n'y a rien à renouveler et l'on évite le 401 systématique.
+ */
+export async function renewSession(): Promise<boolean> {
+  if (!hasRefreshSession()) return false;
+  if (!refreshing) {
+    refreshing = (async () => {
+      try {
+        const res = await fetch(new URL(`${BASE}/auth/refresh`, window.location.origin), {
+          method: 'POST',
+          headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+          body: '{}',
+          credentials: 'include',
+        });
+        if (!res.ok) return false;
+        const payload = (await res.json()) as ApiResponse<{ accessToken?: string } | null>;
+        const token = payload && 'data' in payload ? payload.data?.accessToken : null;
+        if (!token) {
+          setSessionMarker(false);
+          return false;
+        }
+        tokenStore.set(token);
+        return true;
+      } catch {
+        return false;
+      }
+    })().finally(() => {
+      refreshing = null;
+    });
+  }
+  return refreshing;
+}
+
+/** Chemins pour lesquels un 401 est une réponse métier (pas une session à renouveler). */
+function isAuthCredentialPath(path: string): boolean {
+  return path === '/auth/login' || path === '/auth/refresh' || path === '/auth/google' || path === '/auth/password/forgot';
+}
 
 /** Erreur applicative normale (4xx) : pas une anomalie réseau. */
 export class ApiError extends Error {
@@ -52,6 +125,8 @@ interface RequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   body?: unknown;
   query?: Record<string, string | number | boolean | undefined>;
+  /** Interne : empêche une boucle de renouvellement sur un même appel. */
+  retried?: boolean;
 }
 
 /** Téléchargement binaire authentifié (ex. PDF) : fetch + Bearer + déclenchement du navigateur. */
@@ -68,6 +143,7 @@ export async function apiDownload(path: string, fallbackName: string): Promise<v
   }
 
   if (res.status === 401) {
+    if (await renewSession()) return apiDownload(path, fallbackName);
     tokenStore.set(null);
     onUnauthorized?.();
   }
@@ -106,11 +182,20 @@ export async function apiDownload(path: string, fallbackName: string): Promise<v
 export async function apiBlobUrl(path: string, fallbackMime = 'image/jpeg'): Promise<string> {
   const headers: Record<string, string> = { Accept: fallbackMime };
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
-  const res = await fetch(new URL(`${BASE}${path}`, window.location.origin), {
+  let res = await fetch(new URL(`${BASE}${path}`, window.location.origin), {
     method: 'GET',
     headers,
     credentials: 'include',
   });
+  if (res.status === 401 && (await renewSession())) {
+    const retryHeaders: Record<string, string> = { Accept: fallbackMime };
+    if (accessToken) retryHeaders.Authorization = `Bearer ${accessToken}`;
+    res = await fetch(new URL(`${BASE}${path}`, window.location.origin), {
+      method: 'GET',
+      headers: retryHeaders,
+      credentials: 'include',
+    });
+  }
   if (!res.ok) throw new ApiError(res.status, 'blob_error', `Fichier indisponible (${res.status})`);
   const blob = await res.blob();
   return URL.createObjectURL(blob.type ? blob : new Blob([blob], { type: fallbackMime }));
@@ -144,6 +229,9 @@ export async function apiUpload<T>(path: string, file: File, extraFields: Record
   }
   if (!res.ok) {
     if (res.status === 401) {
+      if (await renewSession()) {
+        return apiUpload<T>(path, file, extraFields);
+      }
       tokenStore.set(null);
       onUnauthorized?.();
     }
@@ -185,7 +273,15 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   }
 
   if (!res.ok) {
-    if (res.status === 401) {
+    // Session expirée : on tente d'abord un renouvellement transparent, puis on
+    // rejoue la requête. Seul un échec réel du renouvellement déconnecte.
+    if (res.status === 401 && !options.retried && !isAuthCredentialPath(path)) {
+      if (await renewSession()) {
+        return apiRequest<T>(path, { ...options, retried: true });
+      }
+      tokenStore.set(null);
+      onUnauthorized?.();
+    } else if (res.status === 401 && !isAuthCredentialPath(path)) {
       tokenStore.set(null);
       onUnauthorized?.();
     }

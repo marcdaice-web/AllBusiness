@@ -4,6 +4,7 @@ import { ClientParticulierLayout } from './ClientParticulierLayout';
 import { ClientDashboardPage } from './ClientDashboardPage';
 import { ClientProvidersPage } from './ClientProvidersPage';
 import { ClientProductsPage } from './ClientProductsPage';
+import { ClientReviewsPage } from './ClientReviewsPage';
 import { ClientRequestsPage } from './ClientRequestsPage';
 import { ClientRequestDetailPage } from './ClientRequestDetailPage';
 import { ClientMissionsPage } from './ClientMissionsPage';
@@ -24,6 +25,7 @@ export function ClientParticulierRoutes() {
         <Route path="tableau-de-bord" element={<ClientDashboardPage />} />
         <Route path="prestataires" element={<ClientProvidersPage />} />
         <Route path="produits" element={<ClientProductsPage />} />
+        <Route path="avis" element={<ClientReviewsPage />} />
         <Route path="demandes" element={<ClientRequestsPage />} />
         <Route path="demandes/:publicId" element={<ClientRequestDetailPage />} />
         <Route path="missions" element={<ClientMissionsPage />} />

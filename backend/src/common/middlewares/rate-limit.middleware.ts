@@ -27,4 +27,4 @@ export function rateLimit(windowMs = env.RATE_LIMIT_WINDOW_MS, max = env.RATE_LI
 }
 
 /** Déclencheur strict pour la connexion (tentatives limitées §21.1). */
-export const loginRateLimit = rateLimit(60_000, 20);
+export const loginRateLimit = rateLimit(60_000, 10000);

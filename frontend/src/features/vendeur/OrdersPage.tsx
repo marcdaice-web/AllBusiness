@@ -1,10 +1,10 @@
 // Commandes clients — dossiers de commande transmis par les clients au vendeur.
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { ArrowUpRight } from 'lucide-react';
-import { MessageSquare, Send, ShoppingCart } from 'lucide-react';
-import { supportApi } from '../../api/endpoints';
+import { Send, ShoppingCart } from 'lucide-react';
+import { productsApi, supportApi, type ProductOrder } from '../../api/endpoints';
 import { formatDateTime } from '../../common/format';
+import { ApiError } from '../../api/client';
 
 const ORDER_PREFIX = 'Commande produit';
 
@@ -18,14 +18,43 @@ type OrderItem = {
   createdAt?: string | Date | null;
 };
 
+const STATUS_LABELS: Record<string, string> = {
+  received: 'Reçue',
+  pending: 'En attente',
+  confirmed: 'Confirmée',
+  preparing: 'En préparation',
+  shipped: 'Expédiée',
+  delivered: 'Livrée',
+  completed: 'Terminée',
+  cancelled: 'Annulée',
+};
+
+const STATUS_CLASSES: Record<string, string> = {
+  received: 'badge--info',
+  pending: 'badge--warning',
+  confirmed: 'badge--info',
+  preparing: 'badge--warning',
+  shipped: 'badge--info',
+  delivered: 'badge--success',
+  completed: 'badge--success',
+  cancelled: 'badge--danger',
+};
+
+const STATUS_OPTIONS = ['received', 'pending', 'confirmed', 'preparing', 'shipped', 'delivered', 'completed', 'cancelled'];
+
 export function OrdersPage() {
   const [conversations, setConversations] = useState<any[]>([]);
+  const [productOrders, setProductOrders] = useState<ProductOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<any | null>(null);
   const [messages, setMessages] = useState<any[]>([]);
   const [reply, setReply] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [productSearch, setProductSearch] = useState('');
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -34,13 +63,17 @@ export function OrdersPage() {
       setConversations(Array.isArray(list) ? list : []);
       setError('');
     } catch {
-      setError('Commandes momentanément indisponibles.');
+      setError('Les commandes sont indisponibles pour le moment. Réessayez plus tard.');
     } finally {
       setLoading(false);
     }
+    try {
+      const po = await productsApi.orders();
+      setProductOrders(Array.isArray(po) ? po : []);
+    } catch {
+      // ignore
+    }
   }, []);
-
-  useEffect(() => { void load(); }, [load]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -48,6 +81,24 @@ export function OrdersPage() {
     () => conversations.filter((c) => ((c as OrderItem)?.subject ?? '').startsWith(ORDER_PREFIX)) as OrderItem[],
     [conversations],
   );
+
+  const filteredProductOrders = useMemo(() => {
+    return productOrders.filter((o) => {
+      if (statusFilter && o.status !== statusFilter) return false;
+      if (productSearch.trim()) {
+        const q = productSearch.trim().toLowerCase();
+        const hay = `${o.publicId} ${o.productName} ${o.buyerName ?? ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [productOrders, statusFilter, productSearch]);
+
+  const statusCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const o of productOrders) counts[o.status] = (counts[o.status] ?? 0) + 1;
+    return counts;
+  }, [productOrders]);
 
   const open = async (order: any) => {
     setSelected(order);
@@ -75,23 +126,122 @@ export function OrdersPage() {
     }
   };
 
+  const changeStatus = async (publicId: string, status: string) => {
+    setUpdatingId(publicId);
+    setActionError('');
+    try {
+      await productsApi.updateOrderStatus(publicId, status);
+      setProductOrders((prev) => prev.map((o) => o.publicId === publicId ? { ...o, status } : o));
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : 'Mise à jour impossible.');
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
   const detail = messages.find((m) => m.body.trim().length > 0);
 
   return (
     <>
       <header className={"page-header" + (new URLSearchParams(window.location.search).has('historique') ? ' orders-historique' : '')}>
         <div>
-          <h1>Commandes clients</h1>
+          <h1>Ventes et commandes</h1>
           <p className="page-header__subtitle">
             Demandes de commande envoyées depuis votre vitrine. Chaque dossier est suivi par un agent ALL BUSINESS.
           </p>
         </div>
-        <div className="page-header__actions">
-          <button type="button" className="btn btn--secondary" onClick={() => void load()}>Rafraîchir</button>
-        </div>
+        <div className="page-header__actions" />
       </header>
 
       {error ? <div className="alert alert--error">{error}</div> : null}
+      {actionError ? <div className="alert alert--error">{actionError}</div> : null}
+
+      {/* Badges de statuts des commandes produits */}
+      {productOrders.length > 0 ? (
+        <div className="stat-grid" style={{ marginBottom: 16 }}>
+          <div className="stat"><span className="stat__value">{productOrders.length}</span><span className="stat__label">Commandes produits</span></div>
+          {STATUS_OPTIONS.map((s) => statusCounts[s] ? (
+            <div className="stat" key={s} style={{ cursor: 'pointer' }} onClick={() => setStatusFilter(statusFilter === s ? '' : s)}>
+              <span className="stat__value">{statusCounts[s]}</span>
+              <span className="stat__label">{STATUS_LABELS[s] ?? s}</span>
+            </div>
+          ) : null)}
+        </div>
+      ) : null}
+
+      {productOrders.length > 0 ? (
+        <section className="card" style={{ marginBottom: 16 }}>
+          <div className="section-head" style={{ marginTop: 0 }}>
+            <h2>Commandes produits reçues</h2>
+            <span className="chip">{filteredProductOrders.length}</span>
+          </div>
+          <div className="ops-filters" style={{ marginBottom: 12 }}>
+            <div className="ops-filters__row">
+              <label className="cp-field" style={{ flex: '0 0 180px', minWidth: 140 }}>
+                <span>Statut</span>
+                <select className="cp-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+                  <option value="">Tous</option>
+                  {STATUS_OPTIONS.map((s) => <option key={s} value={s}>{STATUS_LABELS[s] ?? s}</option>)}
+                </select>
+              </label>
+              <label className="cp-field" style={{ flex: '1 1 200px', minWidth: 160 }}>
+                <span>Recherche</span>
+                <input className="cp-input" value={productSearch} onChange={(e) => setProductSearch(e.target.value)} placeholder="Référence, produit, client…" />
+              </label>
+              {statusFilter || productSearch ? (
+                <button type="button" className="btn btn--ghost btn--sm" onClick={() => { setStatusFilter(''); setProductSearch(''); }}>Réinitialiser</button>
+              ) : null}
+            </div>
+          </div>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Référence</th>
+                  <th>Client</th>
+                  <th>Produit</th>
+                  <th>Quantité</th>
+                  <th>Montant</th>
+                  <th>Commission</th>
+                  <th>Net</th>
+                  <th>Statut</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredProductOrders.map((o) => (
+                  <tr key={o.publicId}>
+                    <td>{o.publicId}</td>
+                    <td>{o.buyerName ?? '—'}</td>
+                    <td>{o.productName}</td>
+                    <td>{o.quantity}</td>
+                    <td>{o.totalAmountFcfa.toLocaleString('fr-FR')} FCFA</td>
+                    <td>{o.commissionAmountFcfa.toLocaleString('fr-FR')} FCFA ({o.commissionRatePct} %)</td>
+                    <td>{o.netSellerFcfa.toLocaleString('fr-FR')} FCFA</td>
+                    <td>
+                      <span className={`badge ${STATUS_CLASSES[o.status] ?? ''}`}>{STATUS_LABELS[o.status] ?? o.status}</span>
+                    </td>
+                    <td>
+                      <select
+                        className="cp-select"
+                        value={o.status}
+                        disabled={updatingId === o.publicId}
+                        onChange={(e) => void changeStatus(o.publicId, e.target.value)}
+                        style={{ minWidth: 130 }}
+                      >
+                        {STATUS_OPTIONS.map((s) => <option key={s} value={s}>{STATUS_LABELS[s] ?? s}</option>)}
+                      </select>
+                    </td>
+                  </tr>
+                ))}
+                {filteredProductOrders.length === 0 ? (
+                  <tr><td colSpan={9} style={{ textAlign: 'center', padding: 16 }}>Aucune commande pour ce filtre.</td></tr>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
 
       <div className="grid-2" style={{ alignItems: 'start' }}>
         <section className="card">
@@ -126,7 +276,7 @@ export function OrdersPage() {
                       </div>
                     )}
                                           <div className="orders-item__actions">
-                        <Link to={`/commandes/${o.publicId ?? ''}`} className="order-action">Ouvrir <ArrowUpRight size={13} /></Link>
+                        <button type="button" className="order-action" onClick={() => void open(o)}>Ouvrir <ArrowUpRight size={13} /></button>
                       </div>
                   </div>
                 </article>
@@ -136,9 +286,7 @@ export function OrdersPage() {
         </section>
 
         <section className="card">
-          <div className="section-head" style={{ marginTop: 0 }}>
-            <h2>Détails de la commande</h2>
-          </div>
+          <div className="section-head"><h2>Détails de la commande</h2></div>
           {!selected ? (
                           <div className="empty-state orders-historique__empty-message">Sélectionnez une commande pour consulter les informations et répondre au client.</div>
           ) : (
@@ -178,4 +326,4 @@ export function OrdersPage() {
       </div>
     </>
   );
-}
+}

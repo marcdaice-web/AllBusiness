@@ -21,9 +21,21 @@ export interface ReceiptRow {
   journal_entry_id: number | null;
   issued_at: Date;
   issued_by: string;
+  /** Informations jointes (mission, parties, paiement) pour le reçu PDF. */
+  mission_public_id?: string | null;
+  mission_title?: string | null;
+  request_reference?: string | null;
+  client_name?: string | null;
+  provider_name?: string | null;
+  payment_status?: string | null;
+  payment_amount?: number | null;
+  commission_amount?: number | null;
+  provider_net?: number | null;
   cancelled_at: Date | null;
   cancel_reason: string | null;
   replaced_by_receipt_id: number | null;
+  /** Modèle de reçu : aperçu non comptable du document réellement émis. */
+  is_model?: boolean;
 }
 
 /**
@@ -123,7 +135,7 @@ export async function cancelReceipt(actor: Actor, reference: string, reason: str
 
 export async function listReceipts(
   actor: Actor,
-  filters: { scope?: 'own' | 'all'; type?: string; page: number; pageSize: number },
+  filters: { scope?: 'own' | 'all'; type?: string; status?: string; page: number; pageSize: number },
 ) {
   const where: string[] = [];
   const params: unknown[] = [];
@@ -142,6 +154,20 @@ export async function listReceipts(
     where.push('r.type = ?');
     params.push(filters.type);
   }
+  if (filters.status) {
+    // Statuts présentés à l'utilisateur : payé / en attente / échoué.
+    const statuses: Record<string, string[]> = {
+      paye: ['issued'],
+      issued: ['issued'],
+      attente: ['pending'],
+      echec: ['cancelled', 'replaced', 'failed'],
+    };
+    const list = statuses[filters.status];
+    if (list) {
+      where.push(`r.status IN (${list.map(() => '?').join(', ')})`);
+      params.push(...list);
+    }
+  }
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
 
   const totalRow = await queryOne<{ n: number }>(
@@ -152,9 +178,9 @@ export async function listReceipts(
     params,
   );
   const items = await query(
-    `SELECT r.reference, r.type, r.status, r.issued_at, r.cancel_reason,
-            m.public_id AS mission_public_id, m.title AS mission_title,
-            pay.public_id AS payment_public_id, pay.amount AS payment_amount, pay.method AS payment_method
+    `SELECT r.reference, r.type, r.status, r.issued_at AS issuedAt, r.cancel_reason AS cancelReason,
+            m.public_id AS missionPublicId, m.title AS missionTitle,
+            pay.public_id AS paymentPublicId, pay.amount AS amount, pay.method AS paymentMethod
      FROM receipts r
      LEFT JOIN missions m ON m.id = r.mission_id
      LEFT JOIN payments pay ON pay.id = r.payment_id
@@ -171,9 +197,10 @@ export async function getReceipt(actor: Actor, reference: string): Promise<Recei
   const receipt = await queryOne<ReceiptRow>('SELECT * FROM receipts WHERE reference = ?', [reference]);
   if (!receipt) throw AppError.notFound('Reçu introuvable');
 
-  // Portée : propriétaire du dossier ou permission élargie.
+  // Portée : propriétaire du dossier, émetteur du reçu ou permission élargie.
   const canViewAll = actor.permissions.has('receipt.view_all') || actor.permissions.has('audit.view');
-  if (!canViewAll) {
+  const isIssuer = receipt.issued_by === actor.publicId;
+  if (!canViewAll && !isIssuer) {
     if (receipt.mission_id) {
       const m = await queryOne<{ client_user_id: number; provider_user_id: number | null }>(
         'SELECT client_user_id, provider_user_id FROM missions WHERE id = ?',
@@ -189,6 +216,47 @@ export async function getReceipt(actor: Actor, reference: string): Promise<Recei
       if (!p || p.payer_user_id !== actor.id) throw AppError.forbidden('Reçu non accessible');
     } else {
       throw AppError.forbidden('Reçu non accessible');
+    }
+  }
+  // Données jointes utiles au reçu PDF : référence de mission, parties concernées,
+  // montant payé et statut du paiement.
+  if (receipt.mission_id) {
+    const info = await queryOne<{
+      mission_public_id: string;
+      mission_title: string;
+      request_reference: string | null;
+      client_name: string | null;
+      provider_name: string | null;
+      payment_status: string | null;
+      payment_amount: number | null;
+      commission_rate_bp: number;
+      amount: number;
+    }>(
+      `SELECT m.public_id AS mission_public_id, m.title AS mission_title,
+              sr.public_id AS request_reference,
+              TRIM(CONCAT_WS(' ', cu.first_name, cu.last_name)) AS client_name,
+              TRIM(CONCAT_WS(' ', pu.first_name, pu.last_name)) AS provider_name,
+              pay.status AS payment_status, pay.amount AS payment_amount,
+              m.commission_rate_bp, m.amount
+       FROM missions m
+       LEFT JOIN service_requests sr ON sr.id = m.request_id
+       LEFT JOIN users cu ON cu.id = m.client_user_id
+       LEFT JOIN users pu ON pu.id = m.provider_user_id
+       LEFT JOIN payments pay ON pay.id = ?
+       WHERE m.id = ?`,
+      [receipt.payment_id, receipt.mission_id],
+    );
+    if (info) {
+      receipt.mission_public_id = info.mission_public_id;
+      receipt.mission_title = info.mission_title;
+      receipt.request_reference = info.request_reference;
+      receipt.client_name = info.client_name || null;
+      receipt.provider_name = info.provider_name || null;
+      receipt.payment_status = info.payment_status;
+      receipt.payment_amount = info.payment_amount;
+      const rate = Number(info.commission_rate_bp ?? 0) / 100;
+      receipt.commission_amount = Math.round((Number(info.amount) * rate) / 100);
+      receipt.provider_net = Number(info.amount) - receipt.commission_amount;
     }
   }
   return receipt;

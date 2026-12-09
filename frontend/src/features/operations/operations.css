@@ -171,6 +171,30 @@
   white-space: nowrap;
 }
 
+.operations-trash-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 14px;
+  background: var(--cp-primary-soft);
+  border: 1px solid var(--cp-primary);
+  border-radius: 10px;
+  margin: 12px 0 16px;
+}
+.operations-trash-bar__label { font-weight: 700; font-size: 12.6px; color: var(--cp-primary); }
+.operations-trash-bar__count { font-size: 12px; color: var(--cp-muted); }
+.operations-trash-bar__clear {
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 12px;
+  cursor: pointer;
+  color: var(--cp-ink);
+}
+.operations-trash-bar__clear:hover:not(:disabled) { background: var(--cp-primary-soft); border-color: var(--cp-primary); }
+.operations-trash-bar__clear:disabled { opacity: 0.5; cursor: default; }
+
+.operations-row-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.operations-row-actions .cp-btn { font-size: 12px; padding: 5px 10px; }
 .operations-table__actions-head {
   text-align: right;
   width: 70px;

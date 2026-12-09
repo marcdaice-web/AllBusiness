@@ -218,9 +218,6 @@ export function SimulationsPage() {
         title="Scénarios de simulation"
         subtitle="Suivez en temps réel les cinq parcours de démonstration : chaque étape est recalculée depuis la base, y compris les actions réalisées par les autres acteurs."
       >
-        <button type="button" className="btn btn--secondary" onClick={() => void load(true)} disabled={refreshing}>
-          <RefreshCw size={15} /> {refreshing ? 'Actualisation…' : 'Actualiser'}
-        </button>
       </PageHeader>
 
       {error ? <Alert kind="error">{error}</Alert> : null}

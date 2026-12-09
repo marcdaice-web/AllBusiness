@@ -1,14 +1,17 @@
 // Détail de mission — suivi du workflow (§8) et actions dépendant du rôle (R7 : transitions validées côté serveur).
 import { useCallback, useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 import { ApiError } from '../../api/client';
 import { missionsApi, type MissionDetail } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
+import { ProviderMissionDetailPage } from '../prestataire/ProviderMissionDetailPage';
 import { Alert, Badge, Button, Empty, Input, Modal, PageHeader, Spinner, Textarea } from '../../components/ui';
 import { formatDateTime, formatFcfa, statusLabel } from '../../common/format';
 
 export function MissionDetailPage() {
   const { publicId = '' } = useParams<{ publicId: string }>();
+  const navigate = useNavigate();
   const { can, roles } = useAuth();
   // Client particulier : la confirmation de fin de mission n'est pas proposée
   // dans son espace (consigne du 09/11). Le suivi reste consultable.
@@ -49,6 +52,7 @@ export function MissionDetailPage() {
     }
   };
 
+  if (roles.includes('provider')) return <ProviderMissionDetailPage />;
   if (loading) return <Spinner label="Chargement de la mission…" />;
   if (error || !mission) return <Alert kind="error">{error || 'Mission introuvable.'}</Alert>;
 
@@ -66,10 +70,10 @@ export function MissionDetailPage() {
     <>
       <PageHeader title={`Mission ${mission.publicId}`} subtitle={`Échéancier à ${deposit && balance ? 'deux échéances' : 'une échéance'} — commission figée à ${mission.commissionRatePct} % (R3)`}>
         <Badge status={st} label={statusLabel('mission', st)} />
+        <button type="button" className="btn btn--secondary" onClick={() => navigate('/missions')}><ArrowLeft size={15} /> Retour</button>
         <Button variant="secondary" onClick={() => void missionsApi.downloadOrderPdf(mission.publicId)}>
           Ordre de mission PDF
         </Button>
-        <Button variant="ghost" onClick={() => void load()}>↻</Button>
       </PageHeader>
 
       {actionError ? <Alert kind="error">{actionError}</Alert> : null}

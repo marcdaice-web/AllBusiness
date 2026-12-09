@@ -1,432 +1,369 @@
-// Page de présentation ALL BUSINESS (visiteur) — restaurée d'après les captures
-// d'écran de l'ancienne page : en-tête, hero, 4 étapes, secteurs, vitrine
-// « Espace promotion », choix de profil, pied de page et bascule clair/sombre.
-import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { storeTheme } from '../../styles/theme';
+// Page d'accueil ALL BUSINESS : en-tête, hero, prestataires, 4 étapes, secteurs,
+// promotions, Rejoignez-nous, footer. Données réelles de la plateforme :
+// prestataires validés (KYC), secteurs du catalogue et annonces publiées.
+// L'espace Promotion reprend la disposition du prototype interactif :
+// recherche + réinitialisation + filtres sur une ligne, puis affiches.
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import {
+  catalogApi,
+  publicProvidersApi,
+  type CatalogNode,
+  type PublicProvider,
+} from '../../api/endpoints';
 import { LoginModal } from '../auth/LoginModal';
-import './public.css';
+import { ProviderCard, PublicFooter, PublicHeader } from './PublicShell';
+import {
+  PROMO_SHOWCASE,
+  PromoEmpty,
+  PromoShowcase,
+  PromoShowcaseDetail,
+  PromoToolbar,
+  SHOWCASE_FILTERS,
+  filterShowcase,
+  type PromoFilter,
+  type PromoShowcaseTile,
+} from './promotions';
+import './presentation.css';
 
-/* ---------- Espace promotion : annonces présentées dans les captures ---------- */
-interface ShowcaseAd {
-  image: string;
-  alt: string;
-  name: string;
-  seller: string;
-  price: string;
-  oldPrice?: string;
-}
-
-const SHOWCASE_COLUMNS: ShowcaseAd[][] = [
-  [
-    {
-      image: '/img/promotion/mode-selection.jpg',
-      alt: 'Sélection mode : sneakers, chemises, montres, cravates et ceintures',
-      name: 'Sélection mode & accessoires',
-      seller: 'All Business Mode',
-      price: '25 000 FCFA',
-    },
-    {
-      image: '/img/promotion/mode-baskets.jpg',
-      alt: 'Baskets en cuir blanc',
-      name: 'Baskets en cuir blanc',
-      seller: 'All Business Mode',
-      price: '6 000 FCFA',
-      oldPrice: '7 500 FCFA',
-    },
-  ],
-  [
-    {
-      image: '/img/promotion/beaute-selection.jpg',
-      alt: 'Sélection beauté : soins Nivea, parfum Miss Dior, maquillage',
-      name: 'Sélection beauté & soins',
-      seller: 'Beauté & Soins',
-      price: '18 000 FCFA',
-    },
-    {
-      image: '/img/promotion/beaute-parfum.jpg',
-      alt: 'Crème Nivea et parfum Miss Dior',
-      name: 'Crème Nivea',
-      seller: 'Beauté & Soins',
-      price: '5 500 FCFA',
-      oldPrice: '7 500 FCFA',
-    },
-  ],
-  [
-    {
-      image: '/img/promotion/mode-chemises.jpg',
-      alt: 'Chemises en coton et baskets en cuir blanc',
-      name: 'Chemises en coton',
-      seller: 'All Business Mode',
-      price: '12 000 FCFA',
-    },
-    {
-      image: '/img/promotion/mode-montres.jpg',
-      alt: 'Montres classiques et cravates',
-      name: 'Montre classique bracelet cuir',
-      seller: 'All Business Mode',
-      price: '38 000 FCFA',
-      oldPrice: '45 000 FCFA',
-    },
-  ],
-  [
-    {
-      image: '/img/promotion/beaute-maquillage.jpg',
-      alt: 'Palette de fards à paupières',
-      name: 'Palette fards',
-      seller: 'Beauté & Soins',
-      price: '7 000 FCFA',
-      oldPrice: '10 000 FCFA',
-    },
-    {
-      image: '/img/promotion/beaute-levres.jpg',
-      alt: 'Rouge à lèvres et soins Dove',
-      name: 'Rouge à lèvres',
-      seller: 'Beauté & Soins',
-      price: '3 500 FCFA',
-      oldPrice: '5 000 FCFA',
-    },
-  ],
-];
-
-/* ---------- Quatre étapes « Comment ça marche » ---------- */
+/* Quatre étapes « Comment ça marche » — textes du prototype interactif. */
 const STEPS = [
+  { num: '01', icon: '⌕', title: 'Décrivez votre besoin', text: 'Présentez votre besoin et transmettez les informations utiles à votre demande.' },
+  { num: '02', icon: '▤', title: "L'équipe prépare la mission", text: 'All Business vérifie votre dossier et organise la prise en charge.' },
+  { num: '03', icon: '↗', title: 'La mission démarre', text: 'Le prestataire est mobilisé et les étapes de la mission sont suivies.' },
+  { num: '04', icon: '✓', title: 'Confirmation reçue', text: "Vous êtes informé de l'avancement et de la clôture de votre demande." },
+];
+
+/* Les quatre secteurs mis en avant par le prototype. */
+const FEATURED_SECTORS = [
   {
-    num: 1,
-    title: 'Décrivez votre besoin',
-    text: 'Créez votre compte client et décrivez votre besoin.',
+    name: 'Bâtiment',
+    tagline: 'Construction, rénovation et maintenance',
+    image: 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=900&q=80',
   },
   {
-    num: 2,
-    title: "L'agent prépare la mission",
-    text: 'Le dossier est composé puis transmis au bon professionnel.',
+    name: 'Informatique',
+    tagline: 'Technologie, assistance et développement',
+    image: 'https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=900&q=80',
   },
   {
-    num: 3,
-    title: 'La mission démarre',
-    text: 'Le règlement final intervient après votre confirmation.',
+    name: 'Transport',
+    tagline: 'Déplacement, livraison et logistique',
+    image: 'https://images.unsplash.com/photo-1519003722824-194d4455a60c?auto=format&fit=crop&w=900&q=80',
   },
   {
-    num: 4,
-    title: 'Confirmation reçue',
-    text: 'Chaque paiement produit un reçu vérifiable.',
+    name: 'Santé',
+    tagline: 'Services et accompagnement spécialisé',
+    image: 'https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=900&q=80',
   },
 ];
 
-/* ---------- Choix de profil (« Rejoignez-nous ») ---------- */
+/* Quatre profils « Rejoignez-nous » : photos originales du projet + destinations réelles. */
 const PROFILES = [
   {
-    profile: 'Client particulier',
-    title: 'Je cherche un professionnel',
-    text: 'Un agent trouve le bon professionnel et suit votre dossier.',
+    image: '/img/photo-client-telephone.jpg',
+    title: 'Client particulier',
+    text: 'Je cherche un professionnel. Faites-vous accompagner dans la réalisation de vos besoins.',
     cta: 'Créer mon espace',
     link: '/register?profile=individual',
-    image: '/img/photo-client-telephone.jpg',
-    alt: 'Personne tenant un téléphone affichant ALL BUSINESS et la recherche d’un prestataire',
   },
   {
-    profile: 'Prestataire',
-    title: 'Je propose mes services',
-    text: 'Recevez des missions cadrées et soyez rémunéré en transparence.',
+    image: '/img/photo-prestataire.jpg',
+    title: 'Prestataire',
+    text: 'Je propose mes services. Présentez vos compétences et recevez des demandes de mission.',
     cta: 'Devenir prestataire',
     link: '/register?profile=provider',
-    image: '/img/photo-prestataire.jpg',
-    alt: 'Prestataire en intervention technique sur une baie informatique',
   },
   {
-    profile: 'Client entreprise',
-    title: "Je gère les besoins d'une entreprise",
-    text: 'Demandes, missions et suivi consolidés au même endroit.',
-    cta: 'Compte entreprise',
-    link: '/register?profile=company',
     image: '/img/photo-entreprise.jpg',
-    alt: 'Équipe en réunion de travail',
+    title: 'Client entreprise',
+    text: 'Je gère les besoins de mon entreprise avec des demandes et un suivi centralisés.',
+    cta: 'Créer un compte entreprise',
+    link: '/register?profile=company',
   },
   {
-    profile: 'Vendeur',
-    title: 'Je vends mes produits',
-    text: 'Présentez vos produits, recevez des commandes, encaissez avec traçabilité.',
+    image: '/img/photo-vendeur-boutique.jpg',
+    title: 'Vendeur',
+    text: 'Je vends mes produits. Présentez vos articles, recevez des commandes et suivez votre activité.',
     cta: 'Devenir vendeur',
     link: '/register?profile=vendeur',
-    image: '/img/photo-vendeur-boutique.jpg',
-    alt: 'Vendeuse dans sa boutique, vaisselle et céramiques exposées',
   },
 ];
 
-function IconUserPlus() {
-  return (
-    <svg
-      className="public-btn__icon"
-      width="15"
-      height="15"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-      <circle cx="9" cy="7" r="4" />
-      <line x1="19" y1="8" x2="19" y2="14" />
-      <line x1="22" y1="11" x2="16" y2="11" />
-    </svg>
-  );
-}
-
-function IconLogin() {
-  return (
-    <svg
-      className="public-btn__icon"
-      width="15"
-      height="15"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
-      <polyline points="10 17 15 12 10 7" />
-      <line x1="15" y1="12" x2="3" y2="12" />
-    </svg>
-  );
+function normalize(value: string): string {
+  return value.toLocaleLowerCase('fr').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
 
 export function HomePage() {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [dark, setDark] = useState(() =>
-    typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'dark',
-  );
-  const [showBackTop, setShowBackTop] = useState(false);
+  const location = useLocation();
   const [loginOpen, setLoginOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
+  const [providers, setProviders] = useState<PublicProvider[]>([]);
+  const [sectors, setSectors] = useState<CatalogNode[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [promoFilter, setPromoFilter] = useState<PromoFilter>('Tous');
+  const [promoQuery, setPromoQuery] = useState('');
+  const [selectedTile, setSelectedTile] = useState<PromoShowcaseTile | null>(null);
+  const [showBackTop, setShowBackTop] = useState(false);
 
-  /* Bascule clair / sombre : même préférence que le reste de l'application. */
-  const toggleTheme = () => {
-    const next = dark ? 'light' : 'dark';
-    storeTheme(next);
-    setDark(next === 'dark');
-  };
-
-  /* Bouton flottant « revenir en haut » (visible dès que l'on quitte le hero). */
+  /* Données réelles : vitrine prestataires + secteurs du catalogue. */
   useEffect(() => {
-    const onScroll = () => setShowBackTop(window.scrollY > 260);
+    let cancelled = false;
+    Promise.allSettled([
+      publicProvidersApi.list(),
+      catalogApi.sectors(),
+    ]).then(([providerResult, sectorResult]) => {
+      if (cancelled) return;
+      if (providerResult.status === 'fulfilled') setProviders(providerResult.value.items ?? []);
+      if (sectorResult.status === 'fulfilled') setSectors(sectorResult.value ?? []);
+      setLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  /* Ancrages (#fonctionnement, #secteurs, #promotions, #rejoindre) depuis une autre page. */
+  useEffect(() => {
+    if (!location.hash) return;
+    const id = location.hash.replace('#', '');
+    /* Le pied de page est en bas de document : on va au bout de la page pour
+       l'afficher entièrement, même après le chargement des images. */
+    const scroll = () => {
+      if (id === 'footer') {
+        window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' });
+        return;
+      }
+      if (id === 'promotions') {
+        document.getElementById(id)?.scrollIntoView({ behavior: 'auto', block: 'start' });
+        return;
+      }
+      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    window.setTimeout(scroll, 60);
+    window.setTimeout(scroll, 500);
+  }, [location.hash]);
+
+  useEffect(() => {
+    const onScroll = () => setShowBackTop(window.scrollY > 320);
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  /* Apparition des cartes au défilement (comme sur l'ancienne page). */
   useEffect(() => {
-    const nodes = rootRef.current?.querySelectorAll<HTMLElement>('.reveal');
-    if (!nodes?.length) return;
-    if (typeof IntersectionObserver !== 'function') {
-      nodes.forEach((n) => n.classList.add('is-visible'));
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('is-visible');
-            observer.unobserve(entry.target);
-          }
-        });
-      },
-      { rootMargin: '0px 0px -40px 0px', threshold: 0.08 },
-    );
-    nodes.forEach((n) => observer.observe(n));
-    return () => observer.disconnect();
-  }, []);
+    if (!selectedTile) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setSelectedTile(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedTile]);
 
-  const goTop = () => window.scrollTo({ top: 0, behavior: 'smooth' });
+  const sectorByName = useMemo(() => {
+    const map = new Map<string, CatalogNode>();
+    sectors.forEach((sector) => map.set(normalize(sector.name), sector));
+    return map;
+  }, [sectors]);
+
+  const otherSectors = useMemo(() => {
+    const featured = new Set(FEATURED_SECTORS.map((s) => normalize(s.name)));
+    return sectors.filter((sector) => !featured.has(normalize(sector.name))).slice(0, 4);
+  }, [sectors]);
+
+  const promoShowcase = useMemo(() => filterShowcase(PROMO_SHOWCASE, promoQuery, promoFilter), [promoQuery, promoFilter]);
+
+  const featuredProviders = providers.slice(0, 3);
 
   return (
-    <div className="public-page public-page--presentation" ref={rootRef}>
-      <header className="public-nav">
-        <a className="public-nav__brand" href="#top" aria-label="ALL BUSINESS — haut de la page">
-          <span className="public-nav__brand-text">
-            <strong>ALL BUSINESS</strong>
-            <small>Plateforme de mise en relation économique</small>
-          </span>
-        </a>
+    <div className="ab-pub">
+      <PublicHeader active="home" onLogin={() => setLoginOpen(true)} />
 
-        <nav className={`public-nav__links${menuOpen ? ' is-open' : ''}`} aria-label="Actions du compte">
-          <button
-            type="button"
-            className="public-nav__theme"
-            onClick={toggleTheme}
-            aria-label={dark ? 'Passer en mode clair' : 'Passer en mode sombre'}
-            title={dark ? 'Mode clair' : 'Mode sombre'}
-          >
-            {dark ? '☀' : '☾'}
-          </button>
-          <button type="button" className="public-btn-login" onClick={() => { setLoginOpen(true); setMenuOpen(false); }}>
-            <IconLogin /> Se connecter
-          </button>
-        </nav>
-
-        <button
-          type="button"
-          className={`public-nav__burger${menuOpen ? ' is-open' : ''}`}
-          aria-label={menuOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
-          aria-expanded={menuOpen}
-          onClick={() => setMenuOpen((v) => !v)}
-        >
-          <span />
-          <span />
-          <span />
-        </button>
-      </header>
-
-      <section className="public-hero" id="top">
-        <div className="public-hero__inner">
-          <h1 className="public-hero__brand">
-            ALL <span className="public-hero__brand-accent">BUSINESS</span>
-          </h1>
-          <p className="public-hero__tagline">
-            Plateforme de mise en relation <span className="public-hero__tagline-accent">économique</span> — Congo
-          </p>
-          <p className="public-hero__lead">
-            Décrivez votre besoin : nous trouvons le bon professionnel, la mission est encadrée de bout en bout et
-            chaque étape vous remet un reçu avec suivi.
-          </p>
-          <div className="public-hero__cta">
-            <a href="#opportunites" className="public-btn-signup">
-              <IconUserPlus /> Créer un compte
-            </a>
-            <button type="button" className="public-btn-login" onClick={() => setLoginOpen(true)}>
-              <IconLogin /> Se connecter
-            </button>
+      <main>
+        {/* ---------- HERO ---------- */}
+        <section className="ab-hero ab-pub__wrap" id="accueil">
+          <div>
+            <span className="ab-eyebrow"><span className="ab-eyebrow__dot" /> Votre partenaire de confiance</span>
+            <h1>Les bonnes compétences.<br /><em>Au bon moment.</em></h1>
+            <p className="ab-hero__lead">
+              All Business facilite la mise en relation entre particuliers, entreprises et professionnels.
+              Décrivez votre besoin, découvrez les compétences disponibles et confiez votre demande à notre équipe.
+            </p>
+            <div className="ab-hero__actions">
+              <Link className="ab-btn ab-btn--primary ab-btn--large" to="/#rejoindre">Créer un compte <span>→</span></Link>
+              <Link className="ab-btn ab-btn--outline ab-btn--large" to="/professionnels">Découvrir les prestataires</Link>
+            </div>
+            <div className="ab-hero__trust">
+              <span className="ab-trust-avatars"><i>AB</i><i>+</i><i>✓</i></span>
+              <span>Des professionnels et des services réunis sur une même plateforme.</span>
+            </div>
           </div>
-        </div>
+          <div className="ab-hero__visual">
+            <img
+              className="ab-hero__image"
+              src="/img/image-accueil.jpg"
+              alt="Professionnels et clients ALL BUSINESS réunis sur une même plateforme"
+              width={928}
+              height={928}
+              loading="eager"
+              decoding="async"
+            />
+            <div className="ab-hero__deco" aria-hidden="true" />
+          </div>
+        </section>
 
-        <figure className="public-hero__visual">
-          <img
-            src="/img/imag_accueil.jpg"
-            alt="ALL BUSINESS — prestataire, vendeur, client entreprise et client particulier connectés sur une même plateforme"
-            width={1280}
-            height={720}
-            loading="eager"
-            decoding="async"
-          />
-        </figure>
-      </section>
+        {/* ---------- PRESTATAIRES ---------- */}
+        <section className="ab-section ab-pub__wrap" id="prestataires">
+          <div className="ab-section__head">
+            <div>
+              <span className="ab-eyebrow">TROUVER UN PROFESSIONNEL</span>
+              <h2>Découvrez les professionnels <em>disponibles</em></h2>
+              <p>Explorez les profils, les spécialités et les réalisations des prestataires présents sur All Business.</p>
+            </div>
+            <Link className="ab-link-btn" to="/professionnels">Découvrir tous les prestataires <span>→</span></Link>
+          </div>
 
-      <section className="public-section" id="fonctionnement">
-        <div className="public-section__head">
-          <span className="eyebrow eyebrow--big">Principes</span>
-          <h2>Comment ça marche</h2>
-          <p>Quatre étapes, aucune zone d'ombre.</p>
-        </div>
-        <div className="public-steps public-grid4">
-          {STEPS.map((step) => (
-            <article className="public-step reveal" key={step.num}>
-              <div className="public-step__head">
-                <div className="public-step__num">{step.num}</div>
-                <h3>{step.title}</h3>
-              </div>
-              <p>{step.text}</p>
-            </article>
-          ))}
-        </div>
-      </section>
+          <div className="ab-empty">
+            Aucun prestataire disponible pour le moment. Revenez prochainement pour découvrir nos professionnels.
+          </div>
+        </section>
 
-      <section className="public-section" id="secteurs">
-        <div className="public-section__head">
-          <span className="eyebrow eyebrow--big">Secteur d'activité</span>
-        </div>
-        <p className="public-sentence">
-          Du bâtiment à la mode, en passant par l'informatique, le transport et la santé, ALL BUSINESS réunit les
-          professionnels de tous les secteurs d'activité.
-        </p>
-      </section>
-
-      <section className="public-section public-showcase-section" id="annonces">
-        <div className="public-section__head">
-          <span className="eyebrow eyebrow--big">Espace promotion</span>
-          <h2 className="public-showcase__title">Les annonces des vendeurs</h2>
-          <p>Découvrez les produits réellement publiés par les vendeurs de la plateforme.</p>
-        </div>
-        <div className="public-showcase">
-          {SHOWCASE_COLUMNS.map((cards, columnIndex) => (
-            <div className="showcase-col" key={columnIndex}>
-              <div
-                className={`showcase-track${columnIndex % 2 === 1 ? ' is-reverse' : ''}`}
-                style={{ animationDuration: `${32 + columnIndex * 6}s` }}
-              >
-                {[0, 1].map((group) => (
-                  <div className="showcase-track__group" key={group} aria-hidden={group === 1}>
-                    {cards.map((card) => (
-                      <div className="showcase-track__item" key={`${card.name}-${group}`}>
-                        <article className="showcase-card">
-                          <div className="showcase-card__media">
-                            <img src={card.image} alt={card.alt} loading="lazy" />
-                          </div>
-                          <div className="showcase-card__body">
-                            <strong className="showcase-card__name">{card.name}</strong>
-                            <span className="showcase-card__seller">{card.seller}</span>
-                            <span className="showcase-card__prices">
-                              {card.oldPrice ? <s className="showcase-card__old">{card.oldPrice}</s> : null}
-                              <span className="showcase-card__new">{card.price}</span>
-                            </span>
-                          </div>
-                        </article>
-                      </div>
-                    ))}
-                  </div>
-                ))}
+        {/* ---------- COMMENT ÇA MARCHE ---------- */}
+        <section className="ab-section ab-section--tinted" id="fonctionnement">
+          <div className="ab-pub__wrap">
+            <div className="ab-section__head ab-section__head--centered">
+              <div>
+                <span className="ab-eyebrow">SIMPLE ET ACCOMPAGNÉ</span>
+                <h2>Comment fonctionne <em>All Business ?</em></h2>
+                <p>Un parcours organisé pour faciliter vos demandes et assurer le suivi de vos prestations.</p>
               </div>
             </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="public-section" id="opportunites">
-        <div className="public-section__head">
-          <span className="eyebrow eyebrow--big">Rejoignez-nous</span>
-        </div>
-        <p className="public-choices__intro">Choisissez votre profil pour accéder au formulaire adapté.</p>
-        <div className="public-choices">
-          {PROFILES.map((item) => (
-            <article className="public-choice reveal" key={item.profile}>
-              <div className="public-choice__media">
-                <img src={item.image} alt={item.alt} loading="lazy" />
-              </div>
-              <div className="public-choice__body">
-                <span className="public-choice__profile">{item.profile}</span>
-                <h3>{item.title}</h3>
-                <p>{item.text}</p>
-                <Link className="public-choice__cta" to={item.link}>
-                  {item.cta} <span aria-hidden="true">→</span>
-                </Link>
-              </div>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      <footer className="public-footer">
-        <div className="public-footer__legal">
-          <div className="public-footer__identity">
-            <p className="public-footer__brand">ALL BUSINESS</p>
-            <p>Plateforme de mise en relation économique</p>
+            <div className="ab-process-grid">
+              {STEPS.map((step) => (
+                <article className="ab-process-card" key={step.num}>
+                  <span className="ab-process-card__num">{step.num}</span>
+                  <div className="ab-process-card__icon" aria-hidden="true">{step.icon}</div>
+                  <h3>{step.title}</h3>
+                  <p>{step.text}</p>
+                </article>
+              ))}
+            </div>
           </div>
-        </div>
-        <div className="public-footer__bottom">
-          <span>© {new Date().getFullYear()} ALL BUSINESS. Tous droits réservés.</span>
-        </div>
-      </footer>
+        </section>
+
+        {/* ---------- SECTEURS ---------- */}
+        <section className="ab-section ab-pub__wrap" id="secteurs">
+          <div className="ab-section__head">
+            <div>
+              <span className="ab-eyebrow">NOS DOMAINES D'ACTIVITÉ</span>
+              <h2>Découvrez nos secteurs <em>d'activité</em></h2>
+              <p>All Business réunit des professionnels de différents secteurs pour répondre à vos besoins.</p>
+            </div>
+          </div>
+          <div className="ab-sector-grid">
+            {FEATURED_SECTORS.map((sector, index) => {
+              const real = sectorByName.get(normalize(sector.name));
+              return (
+                <Link
+                  key={sector.name}
+                  className="ab-sector-card"
+                  to={real ? `/professionnels?sector=${real.id}` : '/professionnels'}
+                  aria-label={`Voir les prestataires du secteur ${sector.name}`}
+                >
+                  <img src={sector.image} alt={`Secteur ${sector.name}`} loading="lazy" />
+                  <span className="ab-sector-card__overlay" />
+                  <span className="ab-sector-card__content">
+                    <small>{String(index + 1).padStart(2, '0')}</small>
+                    <b>{sector.name}</b>
+                    <span>{sector.tagline}</span>
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+          {otherSectors.length > 0 ? (
+            <div className="ab-sector-more">
+              <span className="ab-sector-more__label">Autres secteurs disponibles :</span>
+              {otherSectors.map((sector) => (
+                <Link key={sector.id} className="ab-sector-chip" to={`/professionnels?sector=${sector.id}`}>
+                  {sector.name}
+                </Link>
+              ))}
+              <Link className="ab-sector-chip ab-sector-more__all" to="/professionnels">Tous les secteurs →</Link>
+            </div>
+          ) : null}
+        </section>
+
+        {/* ---------- PROMOTIONS ---------- */}
+        <section className="ab-section ab-section--tinted" id="promotions">
+          <div className="ab-pub__wrap">
+            <div className="ab-section__head">
+              <div>
+                <span className="ab-eyebrow">BOUTIQUE ET ANNONCES</span>
+                <h2>Espace <em>promotion</em></h2>
+                <p>Quatre sélections du moment présentées par les vendeurs All Business.</p>
+              </div>
+              <Link className="ab-btn ab-btn--primary ab-promo-all" to="/annonces">
+                Voir toutes les annonces <span aria-hidden="true">→</span>
+              </Link>
+            </div>
+
+            <PromoToolbar
+              query={promoQuery}
+              filter={promoFilter}
+              filters={SHOWCASE_FILTERS}
+              onQuery={setPromoQuery}
+              onFilter={setPromoFilter}
+              onReset={() => { setPromoQuery(''); setPromoFilter('Tous'); }}
+            />
+
+            {promoShowcase.length === 0 ? (
+              <PromoEmpty>
+                Aucune annonce ne correspond à ces critères. Utilisez « Réinitialiser » pour tout afficher.
+              </PromoEmpty>
+            ) : (
+              <PromoShowcase tiles={promoShowcase} onSelect={setSelectedTile} />
+            )}
+          </div>
+        </section>
+
+        {/* ---------- REJOIGNEZ-NOUS ---------- */}
+        <section className="ab-join ab-pub__wrap" id="rejoindre">
+          <div className="ab-join__head">
+            <span className="ab-eyebrow">REJOIGNEZ-NOUS</span>
+            <h2>Choisissez votre profil pour accéder à l'espace adapté.</h2>
+            <p>
+              Que vous recherchiez un service, proposiez vos compétences ou souhaitiez développer votre activité,
+              All Business vous accompagne.
+            </p>
+          </div>
+          <div className="ab-role-grid">
+            {PROFILES.map((profile, index) => (
+              <article className="ab-role-card" key={profile.title}>
+                <div className="ab-role-card__media">
+                  <img src={profile.image} alt={`Profil ${profile.title}`} width={1400} height={933} loading="lazy" decoding="async" />
+                  <span>{String(index + 1).padStart(2, '0')}</span>
+                </div>
+                <div className="ab-role-card__copy">
+                  <h3>{profile.title}</h3>
+                  <p>{profile.text}</p>
+                  <Link className="ab-role-link" to={profile.link}>{profile.cta} <span>→</span></Link>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      </main>
+
+      <PublicFooter />
 
       {showBackTop ? (
-        <button type="button" className="public-back-top" aria-label="Revenir en haut" onClick={goTop}>
+        <button
+          type="button"
+          className="ab-back-top"
+          aria-label="Revenir en haut"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+        >
           ↑
         </button>
       ) : null}
+
+      {selectedTile ? <PromoShowcaseDetail tile={selectedTile} onClose={() => setSelectedTile(null)} /> : null}
 
       <LoginModal open={loginOpen} onClose={() => setLoginOpen(false)} />
     </div>

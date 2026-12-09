@@ -5,6 +5,8 @@ import { Link } from 'react-router-dom';
 import { ArrowUpRight, CalendarDays, ClipboardList, Search } from 'lucide-react';
 import { ApiError } from '../../api/client';
 import { missionsApi, type MissionDetail } from '../../api/endpoints';
+import { useAuth } from '../../auth/AuthContext';
+import { ProviderActivityHistoryPage } from '../prestataire/ProviderActivityHistoryPage';
 import { Alert, Badge, Empty, PageHeader, Spinner } from '../../components/ui';
 import { formatDate, formatFcfa, statusLabel } from '../../common/format';
 import './provider-history.css';
@@ -36,6 +38,7 @@ function periodOf(m: MissionDetail): string {
 }
 
 export function ProviderMissionsHistoryPage() {
+  const { roles } = useAuth();
   const [items, setItems] = useState<MissionDetail[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -80,6 +83,8 @@ export function ProviderMissionsHistoryPage() {
     const sum = items.reduce((acc, m) => acc + (Number(m.amount) || 0), 0);
     return { count: items.length, sum };
   }, [items]);
+
+  if (roles.includes('provider')) return <ProviderActivityHistoryPage />;
 
   return (
     <>

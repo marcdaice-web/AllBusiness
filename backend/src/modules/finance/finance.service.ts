@@ -445,6 +445,7 @@ export async function listTransfers(actor: Actor) {
     `SELECT t.public_id, t.from_account_code, t.to_account_code, t.amount, t.motif, t.status,
             t.needs_validation, t.created_at,
             p.public_id AS prepared_by_public_id,
+            COALESCE(NULLIF(p.business_name, ''), NULLIF(TRIM(CONCAT_WS(' ', p.first_name, p.last_name)), ''), p.public_id) AS prepared_by_name,
             v.public_id AS validated_by_public_id
      FROM finance_transfers t
      LEFT JOIN users p ON p.id = t.prepared_by
@@ -506,6 +507,118 @@ export async function listReconciliations() {
 }
 
 /** Indicateurs financiers calculés depuis les données sources (§12.8, §15.2). */
+export async function listCommissionRates() {
+  return query<Record<string, unknown>[]>(
+    `SELECT id, sector, category, subcategory, rate_pct, min_amount, max_amount, notes, status,
+            created_at, updated_at
+     FROM commission_rates ORDER BY sector, category, subcategory`,
+  );
+}
+
+interface CommissionRateInput {
+  sector: string;
+  category?: string | null;
+  subcategory?: string | null;
+  ratePct: number;
+  minAmount?: number | null;
+  maxAmount?: number | null;
+  notes?: string | null;
+  status?: 'active' | 'inactive';
+}
+
+/** Un taux ne peut pas être négatif, dépasser 100 % ni dépasser son plafond. */
+function checkRate(input: CommissionRateInput) {
+  if (!input.sector?.trim()) throw AppError.validation('Le secteur est obligatoire');
+  if (input.ratePct < 0 || input.ratePct > 100) {
+    throw AppError.validation('Le taux de commission doit être compris entre 0 et 100 %');
+  }
+  if (
+    input.minAmount != null &&
+    input.maxAmount != null &&
+    input.maxAmount > 0 &&
+    input.minAmount > input.maxAmount
+  ) {
+    throw AppError.validation('Le montant minimum ne peut pas dépasser le montant maximum');
+  }
+}
+
+/** Refuse un doublon incompatible : même secteur, catégorie, sous-catégorie et
+ *  même tranche de montant actifs. Des tranches différentes restent autorisées,
+ *  car le taux peut varier selon le montant concerné. */
+async function assertNoDuplicate(input: CommissionRateInput, exceptId?: number) {
+  if ((input.status ?? 'active') !== 'active') return;
+  const duplicate = await queryOne<{ id: number }>(
+    `SELECT id FROM commission_rates
+     WHERE sector = ? AND COALESCE(category, '') = ? AND COALESCE(subcategory, '') = ?
+       AND COALESCE(min_amount, -1) = ? AND COALESCE(max_amount, -1) = ?
+       AND status = 'active' AND id <> ? LIMIT 1`,
+    [
+      input.sector.trim(),
+      input.category?.trim() ?? '',
+      input.subcategory?.trim() ?? '',
+      input.minAmount ?? -1,
+      input.maxAmount ?? -1,
+      exceptId ?? 0,
+    ],
+  );
+  if (duplicate) {
+    throw AppError.conflict(
+      'Un taux actif existe déjà pour ce secteur, cette catégorie et cette tranche de montant',
+    );
+  }
+}
+
+export async function createCommissionRate(body: CommissionRateInput) {
+  checkRate(body);
+  await assertNoDuplicate(body);
+  await execute(
+    null,
+    `INSERT INTO commission_rates (sector, category, subcategory, rate_pct, min_amount, max_amount, notes, status)
+     VALUES (?,?,?,?,?,?,?,?)`,
+    [
+      body.sector.trim(),
+      body.category?.trim() || null,
+      body.subcategory?.trim() || null,
+      body.ratePct,
+      body.minAmount ?? null,
+      body.maxAmount ?? null,
+      body.notes?.trim() || null,
+      body.status ?? 'active',
+    ],
+  );
+  return { created: true };
+}
+
+export async function updateCommissionRate(id: number, body: CommissionRateInput) {
+  checkRate(body);
+  const existing = await queryOne<{ id: number }>('SELECT id FROM commission_rates WHERE id = ?', [id]);
+  if (!existing) throw AppError.notFound('Ligne du barème introuvable');
+  await assertNoDuplicate(body, id);
+  await execute(
+    null,
+    `UPDATE commission_rates
+     SET sector = ?, category = ?, subcategory = ?, rate_pct = ?, min_amount = ?, max_amount = ?, notes = ?, status = ?
+     WHERE id = ?`,
+    [
+      body.sector.trim(),
+      body.category?.trim() || null,
+      body.subcategory?.trim() || null,
+      body.ratePct,
+      body.minAmount ?? null,
+      body.maxAmount ?? null,
+      body.notes?.trim() || null,
+      body.status ?? 'active',
+      id,
+    ],
+  );
+  return { updated: true, id };
+}
+
+export async function deleteCommissionRate(id: number) {
+  await execute(null, 'DELETE FROM commission_rates WHERE id = ?', [id]);
+  return { deleted: true };
+}
+
 export async function financialIndicators() {
   const [confirmed, commissions, payoutSum, refundSum, pendingValidation, marketplace] = await Promise.all([
     queryOne<{ total: number }>(`SELECT COALESCE(SUM(amount), 0) AS total FROM payments WHERE status IN ('confirmed','reconciled')`),

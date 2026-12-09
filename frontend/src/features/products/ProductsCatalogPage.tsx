@@ -92,15 +92,6 @@ export function ProductsCatalogPage() {
             placeholder="Ex. : ciment, vaisselle, tissu..."
           />
         </label>
-        <Button
-          type="button"
-          variant="secondary"
-          className="product-toolbar__refresh"
-          onClick={() => void load()}
-          disabled={loading}
-        >
-          ↻ Actualiser
-        </Button>
       </div>
 
       <ExportActions resource="sales" label="Exporter les ventes" />

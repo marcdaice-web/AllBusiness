@@ -2,7 +2,7 @@
 // localisation et mode d'intervention), avec accès au profil et dépôt d'une demande.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { MapPin, Search, SlidersHorizontal, Star, X } from 'lucide-react';
+import { MapPin, Search, X } from 'lucide-react';
 import {
   providersApi,
   type ProviderProfile,
@@ -260,61 +260,11 @@ export function ClientProvidersPage() {
 
       {error ? <CAlert kind="error">{error}</CAlert> : null}
 
-      <div className="cp-between" style={{ marginBottom: 12 }}>
-        <div className="cp-hint">
-          <SlidersHorizontal size={13} style={{ verticalAlign: '-2px' }} /> {visible.length} prestataire{visible.length > 1 ? 's' : ''} affiché{visible.length > 1 ? 's' : ''}
-        </div>
-        <span className="cp-hint">Cliquez sur un profil pour découvrir ses services et déposer une demande.</span>
-      </div>
-
-      {loading ? <CSpinner label="Chargement de l'annuaire…" /> : null}
-      {!loading && visible.length === 0 ? (
-        <CEmpty icon={Search}>Aucun prestataire ne correspond à ces critères. Élargissez la recherche ou réinitialisez les filtres.</CEmpty>
-      ) : null}
-
-      {!loading && visible.length > 0 ? (
-        <div className="cp-provider-grid">
-          {visible.map((row, index) => {
-            const name = providerName(row);
-            const areas = areasOf(row);
-            const specialties = (row.specialties ?? '').split(' · ').filter(Boolean);
-            const modes = modesOfRow(row);
-            return (
-              <article key={row.public_id} className="cp-provider-card">
-                <div className="cp-provider-card__head">
-                  <ProviderAvatar name={name} index={index} />
-                  <div style={{ minWidth: 0 }}>
-                    <div className="cp-provider-card__name">{name}</div>
-                    <div className="cp-provider-card__spec">{specialties[0] ?? 'Professionnel ALL BUSINESS'}</div>
-                  </div>
-                  <span style={{ marginLeft: 'auto' }}>
-                    <StatusBadge
-                      status={row.kyc_status ?? ''}
-                      tone={row.kyc_status === 'approved' ? 'success' : row.kyc_status === 'rejected' ? 'danger' : 'warning'}
-                      label={row.kyc_status === 'approved' ? 'Vérifié' : 'KYC en cours'}
-                    />
-                  </span>
-                </div>
-                <p className="cp-provider-card__bio">{row.bio || 'Professionnel vérifié de la plateforme ALL BUSINESS, disponible pour des interventions encadrées et tracées.'}</p>
-                <div className="cp-provider-card__meta">
-                  <span className="cp-tag"><MapPin size={11} /> {areas[0] ? locationLabel(areas[0]) : 'Zone à confirmer'}</span>
-                  {areas[1] ? <span className="cp-tag">+{areas.length - 1} zone{areas.length > 2 ? 's' : ''}</span> : null}
-                  {modes.map((m) => <span key={m} className="cp-tag">{m === 'a-distance' ? 'À distance' : m === 'freelance' ? 'Freelance' : 'Chez le client'}</span>)}
-                </div>
-                {specialties.length > 0 ? (
-                  <div className="cp-provider-card__meta">
-                    {specialties.slice(0, 3).map((s) => <span key={s} className="cp-tag"><Star size={10} /> {s}</span>)}
-                  </div>
-                ) : null}
-                <div className="cp-provider-card__foot">
-                  <button type="button" className="cp-btn cp-btn--secondary cp-btn--sm" onClick={() => void openProfile(row.public_id)}>Voir le profil</button>
-                  <button type="button" className="cp-btn cp-btn--primary cp-btn--sm" onClick={() => requestFor(row)}>Demander</button>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      ) : null}
+      {/* Annuaire provisoirement vide : seuls les prestataires dont le dossier
+          KYC est validé seront publiés dans cet espace. */}
+      <CEmpty icon={Search}>
+        Aucun prestataire disponible pour le moment. Revenez prochainement pour découvrir nos professionnels.
+      </CEmpty>
 
       <CModal
         open={profileOpen}

@@ -3,6 +3,7 @@
 // analysé, PDF conservant les signatures, circuit agent → prestataire →
 // opérations → responsable financier, entièrement historisé.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useAutoDismiss } from '../../common/hooks/useAutoDismiss';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -30,9 +31,9 @@ import {
   type MissionOrderStatus,
   type MissionOrderTemplate,
 } from '../../api/endpoints';
-import { useAuth } from '../../auth/AuthContext';
-import { formatDate, formatDateTime, formatFcfa, statusLabel } from '../../common/format';
+import { formatDate, formatDateTime, formatFcfa, statusLabel, todayInputDate } from '../../common/format';
 import { AgentEmpty, AgentNoResult, AgentPageHead, AgentSpinner, StatusPill } from '../agent-centre-appel/agent-ui';
+import { SignaturePad } from '../prestataire/SignaturePad';
 
 type Section =
   | 'prepare'
@@ -102,7 +103,6 @@ function providerName(mission: MissionDetail): string {
 }
 
 export function OpsOrdersPage() {
-  const { user } = useAuth();
   const navigate = useNavigate();
   const fileRef = useRef<HTMLInputElement>(null);
   const [missions, setMissions] = useState<MissionDetail[]>([]);
@@ -110,7 +110,9 @@ export function OpsOrdersPage() {
   const [section, setSection] = useState<Section>('prepare');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  useAutoDismiss(error, setError);
   const [notice, setNotice] = useState('');
+  useAutoDismiss(notice, setNotice);
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [period, setPeriod] = useState('all');
@@ -122,6 +124,7 @@ export function OpsOrdersPage() {
   const [orderStatus, setOrderStatus] = useState<MissionOrderStatus | null>(null);
 
   const [signatureName, setSignatureName] = useState('');
+  const [opsSignature, setOpsSignature] = useState<string | null>(null);
   const [returnReason, setReturnReason] = useState('');
   const [prepareForm, setPrepareForm] = useState({
     title: '',
@@ -133,7 +136,41 @@ export function OpsOrdersPage() {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewMission, setPreviewMission] = useState<string | null>(null);
   const [templateBusy, setTemplateBusy] = useState(false);
+
+  // Sur mobile, l'aperçu PDF intégré (iframe) n'est pas rendu par les
+  // navigateurs : on propose alors l'ouverture et le téléchargement directs.
+  const [narrow, setNarrow] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches,
+  );
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 760px)');
+    const onChange = (event: MediaQueryListEvent) => setNarrow(event.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
   const [zonesOpen, setZonesOpen] = useState(false);
+
+  // Les dates déjà enregistrées restent valides si elles ne sont pas modifiées.
+  // Toute nouvelle valeur doit être future et la fin strictement postérieure.
+  const activeStart = (active?.startDate ?? '').slice(0, 10);
+  const activeEnd = (active?.endDate ?? '').slice(0, 10);
+  const preparationStartChanged = prepareForm.startDate !== activeStart;
+  const preparationEndChanged = prepareForm.endDate !== activeEnd;
+  const preparationDateError = (() => {
+    if (!preparationStartChanged && !preparationEndChanged) return '';
+    const today = todayInputDate();
+    if (preparationStartChanged && prepareForm.startDate && prepareForm.startDate < today) {
+      return "La date de début de la mission doit être aujourd'hui ou une date future.";
+    }
+    if (preparationEndChanged && prepareForm.endDate && prepareForm.endDate < today) {
+      return "La date de fin de la mission doit être aujourd'hui ou une date future.";
+    }
+    if (prepareForm.startDate && prepareForm.endDate && prepareForm.endDate <= prepareForm.startDate) {
+      return 'La date de fin doit être strictement postérieure à la date de début de la mission.';
+    }
+    return '';
+  })();
+  const today = todayInputDate();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -153,10 +190,6 @@ export function OpsOrdersPage() {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
-
-  useEffect(() => {
-    setSignatureName(`${user?.firstName ?? ''} ${user?.lastName ?? ''}`.trim());
-  }, [user?.firstName, user?.lastName]);
 
   useEffect(() => {
     return () => {
@@ -293,6 +326,10 @@ export function OpsOrdersPage() {
 
   const savePreparation = async () => {
     if (!active) return;
+    if (preparationDateError) {
+      setError(preparationDateError);
+      return;
+    }
     setBusy(true);
     setError('');
     try {
@@ -336,7 +373,8 @@ export function OpsOrdersPage() {
     setBusy(true);
     setError('');
     try {
-      await missionsApi.signOrderByOperations(active.publicId, signatureName.trim());
+      await missionsApi.signOrderByOperations(active.publicId, signatureName.trim(), opsSignature ?? undefined);
+      setOpsSignature(null);
       await refreshAfter('Signature finale apposée. L’ordre peut être transmis au responsable financier.');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Signature impossible.');
@@ -456,15 +494,6 @@ export function OpsOrdersPage() {
               <button type="button" className="cp-btn cp-btn--primary cp-btn--sm" disabled={templateBusy} onClick={() => fileRef.current?.click()}>
                 <Upload size={14} /> {template.importedImageName ? 'Remplacer le modèle' : 'Ajouter un modèle'}
               </button>
-              <button
-                type="button"
-                className="cp-btn cp-btn--danger cp-btn--sm"
-                disabled={templateBusy}
-                title="Supprimer le modèle importé (redéfinition par le modèle par défaut)"
-                aria-label="Supprimer le modèle importé"
-              >
-                <Trash2 size={14} /> Supprimer
-              </button>
               {template.importedImageName ? (
                 <button type="button" className="cp-btn cp-btn--danger cp-btn--sm ops-import-delete" disabled={templateBusy} onClick={() => void removeTemplate()}>
                   <Trash2 size={14} /> Supprimer
@@ -485,26 +514,25 @@ export function OpsOrdersPage() {
       ) : null}
 
       <div className="ops-step-badges ops-orders-badges" role="tablist" aria-label="Étapes des ordres de mission">
-        {SECTIONS.map((item) => {
-          return (
-            <button
-              key={item.key}
-              type="button"
-              role="tab"
-              aria-selected={section === item.key}
-              className={"cp-stat cpb-step-badge${section === item.key ? ' is-active' : ''}"}
-              style={{ background: 'var(--cp-surface)', color: 'var(--cp-ink)', borderColor: 'var(--cp-line)', cursor: 'pointer' }}
-              onClick={() => setSection(item.key)}
-            >
-              <span className="cpb-step-badge__icon">
-                {item.tone === 'success' ? <CheckCircle2 size={15} /> : item.tone === 'danger' ? <AlertTriangle size={15} /> : item.tone === 'warning' ? <AlertTriangle size={15} /> : item.tone === 'info' ? <FileText size={15} /> : <FileSignature size={15} />}
-              </span>
-              <span className="cpb-step-badge__text">
-                <strong>{item.label}</strong>
-              </span>
-            </button>
-          );
-        })}
+        {SECTIONS.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            role="tab"
+            aria-selected={section === item.key}
+            className={`cpb-step-badge cpb-step-badge--${item.tone}${section === item.key ? ' is-active' : ''}`}
+            style={{ cursor: 'pointer' }}
+            onClick={() => setSection(item.key)}
+          >
+            <span className="cpb-step-badge__icon">
+              {item.tone === 'success' ? <CheckCircle2 size={15} /> : item.tone === 'danger' || item.tone === 'warning' ? <AlertTriangle size={15} /> : item.tone === 'info' ? <FileText size={15} /> : <FileSignature size={15} />}
+            </span>
+            <span className="cpb-step-badge__text">
+              <strong>{totals.get(item.key) ?? 0}</strong>
+              <small>{item.label}</small>
+            </span>
+          </button>
+        ))}
       </div>
 
       <div className="cp-toolbar ops-filter-bar">
@@ -747,9 +775,10 @@ export function OpsOrdersPage() {
                   <div className="ops-form-grid">
                     <label className="cp-field"><span>Objet</span><input className="cp-input" value={prepareForm.title} onChange={(e) => setPrepareForm((f) => ({ ...f, title: e.target.value }))} /></label>
                     <label className="cp-field"><span>Lieu</span><input className="cp-input" value={prepareForm.location} onChange={(e) => setPrepareForm((f) => ({ ...f, location: e.target.value }))} /></label>
-                    <label className="cp-field"><span>Début</span><input className="cp-input" type="date" value={prepareForm.startDate} onChange={(e) => setPrepareForm((f) => ({ ...f, startDate: e.target.value }))} /></label>
-                    <label className="cp-field"><span>Fin</span><input className="cp-input" type="date" value={prepareForm.endDate} onChange={(e) => setPrepareForm((f) => ({ ...f, endDate: e.target.value }))} /></label>
+                    <label className="cp-field"><span>Début</span><input className="cp-input" type="date" min={today} value={prepareForm.startDate} onChange={(e) => setPrepareForm((f) => ({ ...f, startDate: e.target.value }))} /></label>
+                    <label className="cp-field"><span>Fin</span><input className="cp-input" type="date" min={today} value={prepareForm.endDate} onChange={(e) => setPrepareForm((f) => ({ ...f, endDate: e.target.value }))} /></label>
                   </div>
+                  {preparationDateError ? <div className="cp-alert cp-alert--warning">{preparationDateError}</div> : null}
                   <label className="cp-field" style={{ marginTop: 10 }}>
                     <span>Description de la mission</span>
                     <textarea className="cp-textarea" rows={4} value={prepareForm.description} onChange={(e) => setPrepareForm((f) => ({ ...f, description: e.target.value }))} />
@@ -785,9 +814,13 @@ export function OpsOrdersPage() {
               {action === 'sign' ? (
                 <>
                   <label className="cp-field">
-                    <span>Signature finale — nom et prénom du responsable</span>
-                    <input className="cp-input" value={signatureName} onChange={(e) => setSignatureName(e.target.value)} placeholder="Prénom Nom" />
+                    <span>Signature finale — nom et prénom du responsable (obligatoire)</span>
+                    <input className="cp-input" value={signatureName} onChange={(e) => setSignatureName(e.target.value)} placeholder="Prénom Nom" autoComplete="off" />
                   </label>
+                  <div className="cp-field">
+                    <span>Tracé de la signature (recommandé)</span>
+                    <SignaturePad onChange={setOpsSignature} disabled={busy} />
+                  </div>
                   {!canSign ? (
                     <div className="cp-alert cp-alert--warning">La signature du prestataire doit d’abord être vérifiée.</div>
                   ) : null}
@@ -821,7 +854,7 @@ export function OpsOrdersPage() {
                 </button>
                 <button type="button" className="cp-btn cp-btn--secondary cp-btn--sm" onClick={() => setAction(null)}>Fermer</button>
                 {action === 'prepare' ? (
-                  <button type="button" className="cp-btn cp-btn--primary cp-btn--sm" disabled={busy} onClick={() => void savePreparation()}>
+                  <button type="button" className="cp-btn cp-btn--primary cp-btn--sm" disabled={busy || Boolean(preparationDateError)} onClick={() => void savePreparation()}>
                     <CheckCircle2 size={14} /> {busy ? 'Enregistrement…' : 'Enregistrer la préparation'}
                   </button>
                 ) : null}
@@ -861,7 +894,26 @@ export function OpsOrdersPage() {
               <button type="button" className="cp-modal__close" onClick={() => setPreviewUrl(null)} aria-label="Fermer">✕</button>
             </header>
             <div className="cp-modal__body ops-pdf-body">
-              <iframe title="Ordre de mission PDF" src={previewUrl} className="ops-pdf-frame" />
+              {narrow ? (
+                <div className="ops-pdf-mobile">
+                  <iframe title="Ordre de mission PDF" src={previewUrl} className="ops-pdf-frame" />
+                  <p>
+                    Si l’aperçu intégré ne s’affiche pas sur votre appareil, ouvrez le document dans un nouvel onglet.
+                  </p>
+                  <div className="ops-pdf-mobile__actions">
+                    <a className="cp-btn cp-btn--primary cp-btn--sm" href={previewUrl} target="_blank" rel="noreferrer">
+                      <Eye size={14} /> Ouvrir le document
+                    </a>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <iframe title="Ordre de mission PDF" src={previewUrl} className="ops-pdf-frame" />
+                  <p className="ops-pdf-hint">
+                    <a href={previewUrl} target="_blank" rel="noreferrer">Ouvrir le document dans un nouvel onglet</a>
+                  </p>
+                </>
+              )}
             </div>
             <footer className="cp-modal__foot">
               <button type="button" className="cp-btn cp-btn--ghost cp-btn--sm" onClick={() => setPreviewUrl(null)}>Fermer</button>

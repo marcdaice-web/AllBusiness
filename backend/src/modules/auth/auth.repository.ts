@@ -16,9 +16,11 @@ export interface UserAuthRow {
   city: string | null;
   zone: string | null;
   avatar_url: string | null;
+  profile_details: unknown;
   theme: 'light' | 'dark' | 'system' | null;
   phone_verified_at: Date | null;
   email_verified_at: Date | null;
+  must_change_password?: number | boolean | null;
 }
 
 /** Recherche par e-mail ou par téléphone. Un numéro est accepté sous toutes les formes
@@ -46,8 +48,8 @@ export async function findUserByIdentifier(identifier: string): Promise<UserAuth
   const placeholders = candidates.map(() => '?').join(', ');
   return queryOne<UserAuthRow>(
     `SELECT id, public_id, account_type, status, email, phone, password_hash,
-            first_name, last_name, business_name, address, city, zone, avatar_url, theme,
-            phone_verified_at, email_verified_at
+            first_name, last_name, business_name, address, city, zone, avatar_url, profile_details, theme,
+            phone_verified_at, email_verified_at, must_change_password
      FROM users
      WHERE email = ? OR phone IN (${placeholders})
      ORDER BY CASE WHEN email = ? THEN 0 ELSE 1 END
@@ -59,8 +61,8 @@ export async function findUserByIdentifier(identifier: string): Promise<UserAuth
 export async function findUserById(id: number): Promise<UserAuthRow | null> {
   return queryOne<UserAuthRow>(
     `SELECT id, public_id, account_type, status, email, phone, password_hash,
-            first_name, last_name, business_name, address, city, zone, avatar_url, theme,
-            phone_verified_at, email_verified_at
+            first_name, last_name, business_name, address, city, zone, avatar_url, profile_details, theme,
+            phone_verified_at, email_verified_at, must_change_password
      FROM users WHERE id = ?`,
     [id],
   );
@@ -69,8 +71,8 @@ export async function findUserById(id: number): Promise<UserAuthRow | null> {
 export async function findUserByPublicId(publicId: string): Promise<UserAuthRow | null> {
   return queryOne<UserAuthRow>(
     `SELECT id, public_id, account_type, status, email, phone, password_hash,
-            first_name, last_name, business_name, address, city, zone, avatar_url, theme,
-            phone_verified_at, email_verified_at
+            first_name, last_name, business_name, address, city, zone, avatar_url, profile_details, theme,
+            phone_verified_at, email_verified_at, must_change_password
      FROM users WHERE public_id = ?`,
     [publicId],
   );

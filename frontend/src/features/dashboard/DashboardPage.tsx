@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { requestsApi, dashboardApi, type RequestItem, type OperationalDashboard } from '../../api/endpoints';
 import { formatDateTime } from '../../common/format';
 import { AreaChart, Area, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
-import { ArrowDownRight, ArrowUpRight, ArrowRight, PlusCircle, ListChecks, MapPin, Receipt, Wallet, TrendingUp, ShieldCheck, Megaphone, ScrollText, Users } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, ArrowRight, PlusCircle, ListChecks, MapPin, Receipt, Wallet, TrendingUp, ShieldCheck, Megaphone, ScrollText, Users, FileText, ClipboardList, FilePlus2 } from 'lucide-react';
 import { ClientDashboard, ProviderDashboard, VendeurDashboard } from './RoleDashboards';
+import { AdminDashboard } from './AdminDashboard';
 import './dashboard.css';
 
 const money = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} FCFA`;
@@ -24,10 +25,38 @@ const statusLabel = (status: string) => {
  */
 export function DashboardPage() {
   const { roles } = useAuth();
+  const location = useLocation();
+  const inAgentSpace = location.pathname.startsWith('/espace-agent');
   // Le client particulier possède son propre espace (interface dédiée).
   if (roles.length === 1 && roles[0] === 'client') {
     return <Navigate to="/espace-client/tableau-de-bord" replace />;
   }
+  // Le client entreprise possède son propre espace (interface dédiée).
+  if (roles.length === 1 && roles[0] === 'client_company') {
+    return <Navigate to="/espace-entreprise/tableau-de-bord" replace />;
+  }
+  // L'agent du centre d'appel dispose de son propre espace visuel.
+  if (roles.includes('agent_call') && !inAgentSpace && !roles.includes('admin') && !roles.includes('ops_manager')) {
+    return <Navigate to="/espace-agent/tableau-de-bord" replace />;
+  }
+  // Le responsable des opérations dispose de son propre espace visuel.
+  if (roles.includes('ops_manager') && !location.pathname.startsWith('/espace-operations') && !roles.includes('admin')) {
+    return <Navigate to="/espace-operations/tableau-de-bord" replace />;
+  }
+  // Le responsable financier ne dispose QUE de son espace dédié : aucune
+  // seconde interface de tableau de bord ni de navigation amoindrie.
+  if (
+    roles.includes('finance_validator') &&
+    !location.pathname.startsWith('/espace-finance') &&
+    !roles.includes('admin') &&
+    !roles.includes('ops_manager') &&
+    !roles.includes('provider') &&
+    !roles.includes('vendeur') &&
+    !roles.includes('client')
+  ) {
+    return <Navigate to="/espace-finance/tableau-de-bord" replace />;
+  }
+  if (roles.includes('admin') && !roles.includes('provider') && !roles.includes('vendeur')) return <AdminDashboard />;
   if (roles.includes('provider')) return <ProviderDashboard />;
   if (roles.includes('vendeur')) return <VendeurDashboard />;
   if (roles.includes('client') || roles.includes('client_company')) return <ClientDashboard />;
@@ -109,14 +138,14 @@ function InternalDashboard() {
       ];
     }
     const items = [
-      { id: 'requests', label: 'Mes demandes', hint: 'Suivre mes dossiers', path: '/demandes', icon: ListChecks },
-      { id: 'missions', label: 'Suivi des missions', hint: `${run} en cours`, path: '/missions', icon: MapPin },
+      { id: 'requests', label: 'Mes demandes', hint: 'Suivre mes dossiers', path: '/demandes', icon: FileText },
+      { id: 'missions', label: 'Suivi des missions', hint: `${run} en cours`, path: '/missions', icon: ClipboardList },
     ];
     if (permissions.includes('request.create')) {
       items.unshift({ id: 'new', label: 'Nouvelle demande', hint: 'Déposer un besoin', path: '/demandes', icon: PlusCircle });
     }
     if (permissions.includes('mission.create_order') || permissions.includes('request.create') || permissions.includes('dashboard.operational')) {
-      items.push({ id: 'new-order', label: 'Nouvel ordre de mission', hint: 'Créer une mission', path: '/missions', icon: PlusCircle });
+      items.push({ id: 'new-order', label: 'Nouvel ordre de mission', hint: 'Créer une mission', path: '/missions', icon: FilePlus2 });
     }
     if (permissions.includes('payment.register')) {
       items.push({ id: 'new-payment', label: 'Nouveau paiement', hint: 'Enregistrer un encaissement', path: '/paiements', icon: Receipt });
@@ -131,7 +160,7 @@ function InternalDashboard() {
     <section
       style={{
         position: 'relative', overflow: 'hidden', borderRadius: 18, padding: '22px 28px', marginBottom: 24,
-        background: 'linear-gradient(120deg, var(--primary) 0%, #2563eb 60%, #3b82f6 100%)',
+        background: 'linear-gradient(120deg, #1e3a8a 0%, #2563eb 60%, #3b82f6 100%)',
         color: '#f4f7fc', display: 'flex', justifyContent: 'space-between', alignItems: 'center',
         gap: 18, flexWrap: 'wrap', boxShadow: '0 18px 40px -24px rgba(30,58,138,.9)',
       }}
@@ -147,12 +176,12 @@ function InternalDashboard() {
       </div>
       <div style={{ position: 'relative', display: 'flex', gap: 10, flexWrap: 'wrap' }}>
         {!isAdmin && permissions.includes('request.create') ? (
-          <button onClick={() => navigate('/demandes')} style={{ height: 38, padding: '0 16px', borderRadius: 12, border: 0, background: 'var(--primary)', color: '#fff', fontWeight: 650, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5 }}>
+          <button onClick={() => navigate('/demandes')} style={{ height: 38, padding: '0 16px', borderRadius: 12, border: 0, background: '#1d4ed8', color: '#fff', fontWeight: 650, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5 }}>
             <PlusCircle size={16} /> Nouvelle demande
           </button>
         ) : null}
         {!isAdmin && permissions.includes('payment.register') ? (
-          <button onClick={() => navigate('/paiements')} style={{ height: 38, padding: '0 16px', borderRadius: 12, border: '1px solid rgba(191,219,254,.9)', background: 'var(--accent-soft)', color: '#ffffff', fontWeight: 650, cursor: 'pointer', fontSize: 13.5 }}>
+          <button onClick={() => navigate('/paiements')} style={{ height: 38, padding: '0 16px', borderRadius: 12, border: '1px solid rgba(191,219,254,.9)', background: 'rgba(255,255,255,0.16)', color: '#ffffff', fontWeight: 650, cursor: 'pointer', fontSize: 13.5 }}>
             Régler un solde
           </button>
         ) : null}
@@ -218,7 +247,7 @@ function InternalDashboard() {
         display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px', textAlign: 'left', cursor: 'pointer',
         background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 14, color: 'var(--text)',
       }}>
-        <span style={{ width: 38, height: 38, borderRadius: 12, display: 'grid', placeItems: 'center', background: 'var(--primary-soft)', color: 'var(--primary)', flex: 'none' }}>
+        <span style={{ width: 38, height: 38, borderRadius: 12, display: 'grid', placeItems: 'center', background: 'var(--cl-primary-soft, #e8effc)', color: 'var(--cl-primary, #1d4ed8)', flex: 'none' }}>
           <Icon size={18} />
         </span>
         <span style={{ minWidth: 0 }}>
@@ -302,11 +331,11 @@ function InternalDashboard() {
               <AreaChart data={trend} margin={{ top: 10, right: 12, bottom: 0, left: 0 }}>
                 <defs>
                   <linearGradient id="g-evol" x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.22} />
-                    <stop offset="100%" stopColor="var(--primary)" stopOpacity={0} />
+                    <stop offset="0%" stopColor="#2563eb" stopOpacity={0.22} />
+                    <stop offset="100%" stopColor="#2563eb" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <Area type="monotone" dataKey="v" stroke="var(--primary)" strokeWidth={2.2} fill="url(#g-evol)" isAnimationActive={false} />
+                <Area type="monotone" dataKey="v" stroke="#2563eb" strokeWidth={2.2} fill="url(#g-evol)" isAnimationActive={false} />
               </AreaChart>
             </ResponsiveContainer>
           </div>

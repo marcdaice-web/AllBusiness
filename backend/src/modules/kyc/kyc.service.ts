@@ -1,7 +1,7 @@
 import { AppError } from '../../common/errors/app-error.js';
 import { execute, query, queryOne, withTransaction, type PoolConnection } from '../../config/database.js';
 import { audit } from '../../common/utils/audit.js';
-import { notify } from '../../common/utils/notifications.js';
+import { notify, notifyRoles } from '../../common/utils/notifications.js';
 import { ensureUnique, publicId } from '../../common/utils/reference-generator.js';
 
 export interface Actor {
@@ -13,6 +13,57 @@ export interface Actor {
 
 export type KycStatus = 'pending' | 'in_review' | 'awaiting_documents' | 'approved' | 'rejected';
 
+/**
+ * Durée de validité attendue d'une pièce, contrôlée côté serveur :
+ * 10 ans pour la carte nationale d'identité et le NIU, 5 ans pour le passeport.
+ */
+function expectedValidityYears(documentType: string): number {
+  const value = (documentType ?? '').toLowerCase();
+  if (value.includes('passeport') || value.includes('passport')) return 5;
+  return 10;
+}
+
+function parseDate(value?: string): Date | null {
+  if (!value) return null;
+  const iso = /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00Z` : value;
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/**
+ * Valide le numéro et les dates de la pièce d'identité (même règles côté front).
+ * Le numéro n'accepte que des chiffres (espaces de présentation tolérés), 14 max.
+ */
+export function assertIdentityDocument(identity: {
+  documentType: string;
+  documentNumber: string;
+  issuedAt?: string;
+  expiresAt?: string;
+}): void {
+  const digits = (identity.documentNumber ?? '').replace(/\s+/g, '');
+  if (!/^\d{4,14}$/.test(digits)) {
+    throw AppError.validation(
+      'Le numéro de la pièce doit contenir uniquement des chiffres (14 chiffres maximum)',
+    );
+  }
+
+  const issued = parseDate(identity.issuedAt);
+  const expires = parseDate(identity.expiresAt);
+  if (!issued || !expires) return;
+
+  const years = expectedValidityYears(identity.documentType);
+  const expected = new Date(issued);
+  expected.setUTCFullYear(expected.getUTCFullYear() + years);
+
+  // Tolérance de 3 jours pour les fuseaux et arrondis de saisie uniquement.
+  const toleranceMs = 3 * 24 * 60 * 60 * 1000;
+  if (Math.abs(expires.getTime() - expected.getTime()) > toleranceMs) {
+    throw AppError.validation(
+      `Pour ce type de pièce, la date d’expiration doit être celle de la date d’émission plus ${years} ans (écart constaté non conforme)`,
+    );
+  }
+}
+
 export interface KycCaseRow {
   id: number;
   public_id: string;
@@ -20,6 +71,7 @@ export interface KycCaseRow {
   case_type: string;
   status: KycStatus;
   current_version: number;
+  resubmission_count: number;
   assigned_to: number | null;
   decision_reason: string | null;
   decided_at: Date | null;
@@ -55,11 +107,13 @@ export async function submitCase(
 
   const rccm = input.rccm?.trim() || null;
   const niu = input.niu?.trim() || null;
-  if (caseType === 'company') {
-    if (!rccm) throw AppError.validation('Le RCCM est obligatoire pour un dossier entreprise (§6.2)');
-    if (!niu) throw AppError.validation('Le NIU est obligatoire pour un dossier entreprise (§6.2)');
-    if (!/^[A-Za-z0-9 .,'\/-]{4,60}$/.test(rccm)) throw AppError.validation('RCCM illisible : lettres, chiffres, « / », « - » et espaces seulement');
-    if (!/^[A-Za-z0-9 -]{6,60}$/.test(niu)) throw AppError.validation('NIU illisible : lettres, chiffres, « - » et espaces seulement (6 caractères minimum)');
+  // RCCM et NIU ne sont plus demandés au client entreprise. S'ils sont fournis
+  // (anciens dossiers), leur format reste contrôlé ; leur absence est acceptée.
+  if (rccm && !/^[A-Za-z0-9 .,'\/-]{4,60}$/.test(rccm)) {
+    throw AppError.validation('RCCM illisible : lettres, chiffres, « / », « - » et espaces seulement');
+  }
+  if (niu && !/^[A-Za-z0-9 -]{6,60}$/.test(niu)) {
+    throw AppError.validation('NIU illisible : lettres, chiffres, « - » et espaces seulement (6 caractères minimum)');
   }
 
   const documents: { documentType: string; storedFileId?: number }[] = [];
@@ -78,8 +132,8 @@ export async function submitCase(
     documents.push({ documentType: doc.documentType, storedFileId });
   }
 
-  const existing = await queryOne<{ id: number; status: KycStatus; current_version: number }>(
-    `SELECT id, status, current_version FROM kyc_cases
+  const existing = await queryOne<{ id: number; status: KycStatus; current_version: number; resubmission_count: number }>(
+    `SELECT id, status, current_version, resubmission_count FROM kyc_cases
      WHERE user_id = ? AND case_type = ? ORDER BY id DESC LIMIT 1`,
     [actor.id, caseType],
   );
@@ -91,19 +145,28 @@ export async function submitCase(
     throw AppError.conflict('Un dossier de ce type est déjà en cours d\u2019examen — patientez avant de soumettre une nouvelle version');
   }
 
+  // Limite stricte : au plus 2 nouvelles soumissions après le rejet initial,
+  // contrôlée en base de données (pas seulement dans l'interface).
+  if (existing && existing.status === 'rejected' && Number(existing.resubmission_count ?? 0) >= 2) {
+    throw AppError.forbidden('Vous avez épuisé vos deux nouvelles soumissions KYC possibles après le rejet initial');
+  }
+
   if (existing) {
     // Nouvelle soumission = NOUVELLE VERSION ; l'ancienne est conservée (§6.4).
     version = existing.current_version + 1;
     caseId = existing.id;
+    // Le compteur n'est incrémenté que lors d'une nouvelle soumission après un rejet.
+    const incrementResubmission = existing.status === 'rejected' ? 1 : 0;
     await withTransaction(async (conn) => {
       await conn.query(
         `UPDATE kyc_documents SET status = 'superseded' WHERE kyc_case_id = ? AND version = ? AND status = 'submitted'`,
         [existing.id, existing.current_version],
       );      await conn.query(
         `UPDATE kyc_cases SET status = 'pending', current_version = ?, decision_reason = NULL,
-                                decided_at = NULL, decided_by = NULL, rccm = ?, niu = ?, updated_at = NOW()
+                                decided_at = NULL, decided_by = NULL, rccm = ?, niu = ?,
+                                resubmission_count = resubmission_count + ?, updated_at = NOW()
          WHERE id = ?`,
-        [version, rccm, niu, existing.id],
+        [version, rccm, niu, incrementResubmission, existing.id],
       );
       await insertDocuments(conn, existing.id, version, documents);
     });
@@ -124,9 +187,16 @@ export async function submitCase(
 
   // Métadonnées de la pièce d'identité : conservées dans le profil du compte (JSON).
   if (input.identity) {
+    // Numéro et dates contrôlés côté serveur (chiffres uniquement, 14 max,
+    // écart de 10 ans pour CNI/NIU et 5 ans pour le passeport).
+    assertIdentityDocument(input.identity);
+    const identity = {
+      ...input.identity,
+      documentNumber: input.identity.documentNumber.replace(/\s+/g, ''),
+    };
     await query(
       'UPDATE users SET profile_details = JSON_MERGE_PATCH(COALESCE(profile_details, JSON_OBJECT()), ?) WHERE id = ?',
-      [JSON.stringify({ kycIdentity: input.identity }), actor.id],
+      [JSON.stringify({ kycIdentity: identity }), actor.id],
     );
   }
 
@@ -138,6 +208,16 @@ export async function submitCase(
     entityId: String(caseId),
     context: { version, caseType },
   });
+
+  // Notification automatique aux agents du centre d'appels (et administrateurs)
+  // pour examen du dossier — aucune validation automatique n'est effectuée.
+  await notifyRoles(['agent_call', 'admin'], {
+    event: 'kyc.submitted',
+    title: 'Nouveau dossier KYC à examiner',
+    body: `Un dossier KYC (${caseType}) a été soumis par ${actor.publicId} — version ${version}.`,
+    channel: 'in_app',
+    link: '/espace-agent/kyc',
+  }).catch(() => undefined);
 
   return { caseId: String(caseId), version, caseType };
 }
@@ -160,7 +240,7 @@ async function insertDocuments(
 export async function getOwnCase(actor: Actor) {
   const rows = await query<(KycCaseRow & { updated_at: Date; rccm: string | null; niu: string | null })[]>(
     `SELECT id, public_id, user_id, case_type, status, current_version, assigned_to,
-            decision_reason, decided_at, decided_by, updated_at, rccm, niu
+            decision_reason, decided_at, decided_by, updated_at, rccm, niu, resubmission_count
      FROM kyc_cases WHERE user_id = ? ORDER BY id DESC LIMIT 5`,
     [actor.id],
   );
@@ -188,6 +268,7 @@ export async function getOwnCase(actor: Actor) {
       decisionReason: c.decision_reason,
       decidedAt: c.decided_at,
       updatedAt: c.updated_at,
+      resubmissionCount: Number(c.resubmission_count ?? 0),
       rccm: c.rccm,
       niu: c.niu,
       identity,
@@ -225,12 +306,14 @@ export async function listQueue(
   );
   const items = await query(
     `SELECT c.public_id, c.case_type, c.status, c.current_version, c.decision_reason, c.decided_at,
-            c.created_at, c.updated_at, c.rccm, c.niu,
+            c.created_at, c.updated_at, c.rccm, c.niu, c.assigned_to,
             u.public_id AS user_public_id, u.first_name, u.last_name, u.business_name, u.email, u.phone,
-            u.account_type
+            u.account_type, a.public_id AS assigned_agent_public_id,
+            COALESCE(NULLIF(CONCAT_WS(' ', a.first_name, a.last_name), ''), a.business_name, a.email) AS assigned_agent_name
      FROM kyc_cases c JOIN users u ON u.id = c.user_id
+     LEFT JOIN users a ON a.id = c.assigned_to
      ${whereSql}
-     ORDER BY FIELD(c.status, 'pending', 'awaiting_documents', 'in_review'), c.updated_at
+     ORDER BY c.updated_at DESC, c.id DESC
      LIMIT ? OFFSET ?`,
     [...params, filters.pageSize, (filters.page - 1) * filters.pageSize],
   );
@@ -272,6 +355,20 @@ export async function getCaseDetail(actor: Actor, casePublicId: string) {
      WHERE d.kyc_case_id = ? ORDER BY d.id DESC`,
     [c.id],
   );
+  // Prise en charge : le dossier est-il suivi par un agent ? Une prise en
+  // charge n'équivaut jamais à une validation ni à un rejet.
+  const assignedAgent = await queryOne<{ public_id: string; name: string | null }>(
+    `SELECT a.public_id, COALESCE(NULLIF(CONCAT_WS(' ', a.first_name, a.last_name), ''), a.business_name, a.email) AS name
+     FROM users a WHERE a.id = ?`,
+    [c.assigned_to],
+  ).catch(() => null);
+  // Observations internes : visibles uniquement par les examinateurs (§4.8).
+  const observations = await query(
+    `SELECT o.id, o.version, o.note, o.created_at, u.public_id AS author_public_id
+     FROM kyc_observations o JOIN users u ON u.id = o.author_user_id
+     WHERE o.kyc_case_id = ? ORDER BY o.id DESC`,
+    [c.id],
+  );
   // Titulaire du dossier : identité affichée à l'examineur (§4.8 « informations soumises »).
   const holder = await queryOne<{
     public_id: string;
@@ -295,6 +392,9 @@ export async function getCaseDetail(actor: Actor, casePublicId: string) {
     decidedAt: c.decided_at,
     rccm: c.rccm,
     niu: c.niu,
+    assignedTo: c.assigned_to ?? null,
+    assignedAgent: assignedAgent ? { publicId: assignedAgent.public_id, name: assignedAgent.name } : null,
+    takenInCharge: Boolean(c.assigned_to),
     holder: holder
       ? {
           publicId: holder.public_id,
@@ -307,7 +407,73 @@ export async function getCaseDetail(actor: Actor, casePublicId: string) {
       : null,
     documents,
     decisions,
+    observations,
   };
+}
+
+/**
+ * Prise en charge d'un dossier KYC par un agent du centre d'appel.
+ * Elle rend l'agent responsable du suivi ; elle ne vaut ni validation ni rejet.
+ */
+export async function takeCharge(actor: Actor, casePublicId: string) {
+  if (!actor.permissions.has('kyc.review')) {
+    throw AppError.forbidden('Permission d examen KYC manquante');
+  }
+  const c = await queryOne<{ id: number; status: KycStatus; current_version: number }>(
+    'SELECT id, status, current_version FROM kyc_cases WHERE public_id = ?',
+    [casePublicId],
+  );
+  if (!c) throw AppError.notFound('Dossier KYC introuvable');
+  if (c.status === 'approved' || c.status === 'rejected') {
+    throw AppError.invalidTransition('Un dossier déjà décidé ne peut plus être pris en charge');
+  }
+  await execute(null, 'UPDATE kyc_cases SET assigned_to = ?, updated_at = NOW() WHERE id = ?', [actor.id, c.id]);
+  await audit({
+    actorId: actor.id,
+    actorLabel: actor.publicId,
+    action: 'kyc.taken_in_charge',
+    entityType: 'kyc_case',
+    entityId: casePublicId,
+    context: { version: c.current_version },
+  });
+  return { caseId: casePublicId, assignedTo: actor.publicId, takenInCharge: true };
+}
+
+/**
+ * Observation interne sur un dossier (§4.8) : l'examinateur consigne le résultat de
+ * sa vérification sans modifier le statut. L'observation n'est jamais transmise au
+ * titulaire ; elle est journalisée dans l'audit.
+ */
+export async function addObservation(actor: Actor, casePublicId: string, note: string) {
+  if (!actor.permissions.has('kyc.review')) {
+    throw AppError.forbidden('Permission d examen KYC manquante');
+  }
+  const c = await queryOne<KycCaseRow>(
+    'SELECT id, public_id, user_id, case_type, status, current_version FROM kyc_cases WHERE public_id = ?',
+    [casePublicId],
+  );
+  if (!c) throw AppError.notFound('Dossier KYC introuvable');
+
+  const trimmed = note.trim();
+  if (trimmed.length < 3) throw AppError.validation('L observation doit contenir au moins 3 caractères');
+
+  await execute(
+    null,
+    `INSERT INTO kyc_observations (kyc_case_id, version, note, author_user_id)
+     VALUES (?, ?, ?, ?)`,
+    [c.id, c.current_version, trimmed.slice(0, 1000), actor.id],
+  );
+
+  await audit({
+    actorId: actor.id,
+    actorLabel: actor.publicId,
+    action: 'kyc.observation_added',
+    entityType: 'kyc_case',
+    entityId: casePublicId,
+    context: { version: c.current_version },
+  });
+
+  return { caseId: casePublicId, version: c.current_version };
 }
 
 /**
@@ -327,6 +493,11 @@ export async function decide(
   if (!c) throw AppError.notFound('Dossier KYC introuvable');
   if (c.status === 'approved' && decision === 'approved') {
     throw AppError.invalidTransition('Le dossier est déjà validé');
+  }
+  // Un dossier définitivement rejeté ne peut plus être validé : le client doit
+  // d'abord reprendre sa demande (nouvelle version soumise à examen).
+  if (c.status === 'rejected' && decision === 'approved') {
+    throw AppError.invalidTransition('Un dossier rejeté ne peut plus être validé : le client doit soumettre une nouvelle version');
   }
   if ((decision === 'rejected' || decision === 'awaiting_documents') && !reason?.trim()) {
     throw AppError.validation('Un motif est obligatoire pour ce refus ou cette mise en attente');
@@ -385,6 +556,89 @@ export async function decide(
   });
 
   return { caseId: casePublicId, status: decision, versionExamined: c.current_version };
+}
+
+/**
+ * Reprise explicite d'un dossier rejeté. Elle prépare une nouvelle version :
+ * l'ancienne reste archivée (documents, motif, dates). Le compteur de nouvelles
+ * soumissions est contrôlé ici et à la soumission, jamais uniquement côté interface.
+ */
+export async function resumeRejectedCase(actor: Actor, casePublicId: string) {
+  const c = await queryOne<{
+    id: number; user_id: number; status: KycStatus; current_version: number; resubmission_count: number;
+  }>(
+    'SELECT id, user_id, status, current_version, resubmission_count FROM kyc_cases WHERE public_id = ?',
+    [casePublicId],
+  );
+  if (!c) throw AppError.notFound('Dossier KYC introuvable');
+  if (c.user_id !== actor.id) throw AppError.forbidden('Ce dossier ne vous appartient pas');
+  if (c.status !== 'rejected') {
+    throw AppError.invalidTransition('La reprise est réservée à un dossier rejeté par l’agent du centre d’appel');
+  }
+  const used = Number(c.resubmission_count ?? 0);
+  if (used >= 2) {
+    throw AppError.forbidden('Vous avez épuisé vos deux nouvelles soumissions KYC possibles après le rejet initial');
+  }
+
+  // Réinitialisation RÉELLE (pas seulement dans le navigateur) : les pièces de la
+  // version rejetée et le numéro de pièce d'identité sont supprimés. Les informations
+  // personnelles (prénom, nom, e-mail, téléphone) et l'historique des décisions sont
+  // conservés pour la traçabilité.
+  await withTransaction(async (conn) => {
+    const [docRows] = await conn.query(
+      'SELECT stored_file_id FROM kyc_documents WHERE kyc_case_id = ? AND version = ?',
+      [c.id, c.current_version],
+    );
+    const fileIds = (docRows as { stored_file_id: number | null }[])
+      .map((row) => row.stored_file_id)
+      .filter((id): id is number => id !== null);
+
+    await conn.query('DELETE FROM kyc_documents WHERE kyc_case_id = ? AND version = ?', [
+      c.id,
+      c.current_version,
+    ]);
+    if (fileIds.length > 0) {
+      await conn.query(
+        `DELETE FROM stored_files WHERE id IN (${fileIds.map(() => '?').join(', ')})`,
+        fileIds,
+      );
+    }
+
+    // Seule la partie « pièce d'identité » est effacée du profil.
+    await conn.query(
+      "UPDATE users SET profile_details = JSON_REMOVE(COALESCE(profile_details, JSON_OBJECT()), '$.kycIdentity') WHERE id = ?",
+      [c.user_id],
+    );
+
+    // Le motif de rejet reste attaché au dossier jusqu'à la nouvelle soumission.
+    await conn.query('UPDATE kyc_cases SET updated_at = NOW() WHERE id = ?', [c.id]);
+  });
+
+  await audit({
+    actorId: actor.id,
+    actorLabel: actor.publicId,
+    action: 'kyc.resumed',
+    entityType: 'kyc_case',
+    entityId: casePublicId,
+    context: { previousVersion: c.current_version, resubmissionCount: used },
+  });
+
+  // L'agent du centre d'appel est informé de la reprise. Aucune validation
+  // automatique n'est déclenchée : le dossier sera réexaminé après soumission.
+  await notifyRoles(['agent_call', 'admin'], {
+    event: 'kyc.resumed',
+    title: 'Reprise de dossier KYC',
+    body: `Le client ${actor.publicId} a repris et réinitialisé sa demande KYC (version ${c.current_version}). Une nouvelle soumission est attendue.`,
+    channel: 'in_app',
+    link: '/espace-agent/kyc',
+  }).catch(() => undefined);
+
+  return {
+    caseId: casePublicId,
+    previousVersion: c.current_version,
+    resubmissionCount: used,
+    remainingAttempts: Math.max(0, 2 - used),
+  };
 }
 
 export async function getStoredFile(filePublicId: string): Promise<{ path: string; name: string; ownerId: number }> {

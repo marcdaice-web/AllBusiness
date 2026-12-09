@@ -1,5 +1,6 @@
 // Vérification PUBLIQUE d'un reçu (§20.8) — aucune authentification requise.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Alert, Badge, Button, Input } from '../../components/ui';
 import { formatDateTime } from '../../common/format';
 
@@ -13,18 +14,19 @@ interface VerifyResult {
 }
 
 export function ReceiptVerifyPage() {
-  const [reference, setReference] = useState('');
+  const [params] = useSearchParams();
+  const [reference, setReference] = useState(() => params.get('reference') ?? '');
   const [result, setResult] = useState<VerifyResult | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const check = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const verify = async (value: string) => {
+    if (!value.trim()) return;
     setBusy(true);
     setError('');
     setResult(null);
     try {
-      const response = await fetch(`/api/v1/receipts/verify/${encodeURIComponent(reference.trim())}`);
+      const response = await fetch(`/api/v1/receipts/verify/${encodeURIComponent(value.trim())}`);
       const payload = (await response.json()) as { success: boolean; data: VerifyResult; error?: { message: string } };
       if (!payload.success) setError(payload.error?.message ?? 'Vérification impossible.');
       else setResult(payload.data);
@@ -33,6 +35,18 @@ export function ReceiptVerifyPage() {
     } finally {
       setBusy(false);
     }
+  };
+
+  // QR code des reçus : /verification-recu?reference=AB-PAY-... vérifie directement.
+  useEffect(() => {
+    const fromQr = params.get('reference');
+    if (fromQr) void verify(fromQr);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const check = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await verify(reference);
   };
 
   return (

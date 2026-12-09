@@ -45,7 +45,6 @@ export function SystemPage() {
         title="état technique"
         subtitle="Disponibilit des services, environnement et exploitation (4.14)."
       >
-        <Button variant="secondary" onClick={() => void load()}>Actualiser</Button>
       </PageHeader>
 
       {error ? <Alert kind="error">{error}</Alert> : null}

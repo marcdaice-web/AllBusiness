@@ -46,7 +46,8 @@
   color-scheme: light;
 }
 
-.cp-app[data-cp-theme='dark'] {
+.cp-app[data-cp-theme='dark'],
+html[data-theme='dark'] .cp-app {
   --cp-bg: #0b1220;
   --cp-surface: #131c2c;
   --cp-surface-2: #1b2638;
@@ -278,6 +279,9 @@
 .cp-btn--accent:hover:not(:disabled) { filter: brightness(1.05); }
 .cp-btn--secondary { background: var(--cp-surface); border-color: var(--cp-line-strong); color: var(--cp-ink); }
 .cp-btn--secondary:hover:not(:disabled) { background: var(--cp-surface-2); }
+/* Bouton blanc explicite (reprise de dossier) : contraste conservé en mode sombre. */
+.cp-btn--white { background: #ffffff; border-color: #d7deea; color: #0f1b2d; box-shadow: 0 6px 16px -12px rgba(15, 23, 42, 0.55); }
+.cp-btn--white:hover:not(:disabled) { background: #ffffff; border-color: #d7deea; }
 .cp-btn--ghost { background: transparent; color: var(--cp-ink-soft); }
 .cp-btn--ghost:hover:not(:disabled) { background: var(--cp-surface-2); }
 .cp-btn--danger { background: var(--cp-danger); color: #fff; }
@@ -718,3 +722,61 @@
 .cp-emoji-panel button:hover { background: var(--cp-primary-soft); }
 html[data-cp-theme='dark'] .cp-msg__content { background: #16243a; border-color: #263a58; }
 html[data-cp-theme='dark'] .cp-msg.is-mine .cp-msg__content { background: #16324f; border-color: #2b5580; }
+
+/* Retour explicite des fonctionnalités secondaires de l'espace agent. */
+.cp-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 14px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--cp-line);
+  background: var(--cp-surface);
+  color: var(--cp-muted);
+  font-size: 12.4px;
+  font-weight: 620;
+  text-decoration: none;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.cp-back-link:hover {
+  color: var(--cp-primary, #1d4ed8);
+  border-color: var(--cp-primary, #1d4ed8);
+  background: var(--cp-primary-soft, #e8effc);
+}
+
+/* Champ de recherche et bouton « Rechercher » sur la même ligne. */
+.cp-search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.cp-search-row .cp-search {
+  flex: 1;
+  min-width: 0;
+}
+.cp-search-row .cp-btn {
+  flex: none;
+  white-space: nowrap;
+}
+@media (max-width: 560px) {
+  .cp-search-row {
+    flex-wrap: wrap;
+  }
+  .cp-search-row .cp-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* ---------- Accessibilité (préférences enregistrées sur le compte) ---------- */
+html[data-a11y-large="1"] .cp-app { font-size: 17px; }
+html[data-a11y-large="1"] .cp-app .cp-hint { font-size: 13px; }
+html[data-a11y-contrast="1"] .cp-app { --cp-line: #94a3b8; --cp-muted: #334155; --cp-ink-soft: #1e293b; }
+html[data-a11y-contrast="1"] .cp-app .cp-card,
+html[data-a11y-contrast="1"] .cp-app .cp-panel { border-width: 2px; }
+html[data-a11y-reduce="1"] .cp-app *,
+html[data-a11y-reduce="1"] .cp-app *::before,
+html[data-a11y-reduce="1"] .cp-app *::after { transition: none !important; animation: none !important; }
+html[data-a11y-links="1"] .cp-app a { text-decoration: underline; }

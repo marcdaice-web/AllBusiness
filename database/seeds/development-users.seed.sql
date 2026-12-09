@@ -13,8 +13,12 @@ VALUES
 
 -- Harmonisation idempotente : si les comptes existaient déjà avec un autre mot de passe de dev,
 -- on ramène la plateforme de test au mot de passe commun unique (consigne de session).
+-- On cible aussi l'e-mail : un compte créé avant ce seed peut avoir un public_id aléatoire
+-- (INSERT IGNORE l'a alors ignoré), et resterait sinon inaccessible avec le mot de passe dev.
 UPDATE users SET password_hash = @pwd
-WHERE public_id IN ('U-DEV-ADMIN','U-DEV-KYC','U-DEV-FIN','U-DEV-CLIENT','U-DEV-PROV','U-DEV-VEND');
+WHERE public_id IN ('U-DEV-ADMIN','U-DEV-KYC','U-DEV-FIN','U-DEV-CLIENT','U-DEV-PROV','U-DEV-VEND')
+   OR email IN ('admin@allbusiness.dev','kyc@allbusiness.dev','finance@allbusiness.dev',
+                'client@allbusiness.dev','provider@allbusiness.dev','dev.vendeur@allbusiness.dev');
 
 -- Rôles internes (29/10 : admin_it fusionné dans l'admin, comptable retiré du cumul financier)
 INSERT IGNORE INTO user_roles (user_id, role_id)
@@ -44,19 +48,20 @@ WHERE u.public_id = 'U-DEV-PROV' AND r.code = 'provider';
 -- (mot de passe commun de dev, voir §6 du README).
 INSERT IGNORE INTO user_roles (user_id, role_id)
 SELECT u.id, r.id FROM users u JOIN roles r
-WHERE u.public_id = 'U-DEV-VEND' AND r.code = 'vendeur';
+WHERE (u.public_id = 'U-DEV-VEND' OR u.email = 'dev.vendeur@allbusiness.dev')
+  AND r.code = 'vendeur';
 
 INSERT IGNORE INTO provider_profiles (user_id, legal_name, bio, status)
 SELECT id, 'Atelier Papy — plomberie & électricité', 'Prestataire de démonstration', 'active'
 FROM users WHERE public_id = 'U-DEV-PROV';
 
 INSERT IGNORE INTO provider_specialties (provider_id, category_id)
-SELECT p.user_id, c.id FROM provider_profiles p JOIN service_categories c
+SELECT p.id, c.id FROM provider_profiles p JOIN service_categories c
 WHERE p.user_id = (SELECT id FROM users WHERE public_id = 'U-DEV-PROV')
   AND c.slug IN ('electricite','plomberie');
 
 INSERT IGNORE INTO provider_service_areas (provider_id, area_name)
-SELECT p.user_id, a.area FROM provider_profiles p
+SELECT p.id, a.area FROM provider_profiles p
 CROSS JOIN (SELECT 'Brazzaville — Moungali' AS area UNION SELECT 'Brazzaville — Poto-Poto') a
 WHERE p.user_id = (SELECT id FROM users WHERE public_id = 'U-DEV-PROV');
 

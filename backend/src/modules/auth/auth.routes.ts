@@ -69,6 +69,39 @@ authRouter.get('/me', authenticate, async (req: Request, res: Response) => {
     phoneVerified: Boolean(user.phone_verified_at),
     emailVerified: Boolean(user.email_verified_at),
     avatarUrl: user.avatar_url ?? null,
+    profilePhoto: (() => {
+      const details = user.profile_details;
+      if (!details) return null;
+      try {
+        const parsed = typeof details === 'string' ? JSON.parse(details) : details;
+        const value = (parsed as { profilePhoto?: unknown }).profilePhoto;
+        return typeof value === 'string' && value.startsWith('data:image/') ? value : null;
+      } catch {
+        return null;
+      }
+    })(),
+    geolocation: (() => {
+      const details = user.profile_details;
+      if (!details) return null;
+      try {
+        const parsed = typeof details === 'string' ? JSON.parse(details) : details;
+        const value = (parsed as { geolocation?: unknown }).geolocation;
+        return typeof value === 'string' && value.trim() ? value : null;
+      } catch {
+        return null;
+      }
+    })(),
+    accessibility: (() => {
+      const details = user.profile_details;
+      if (!details) return null;
+      try {
+        const parsed = typeof details === 'string' ? JSON.parse(details) : details;
+        const value = (parsed as { accessibility?: unknown }).accessibility;
+        return value && typeof value === 'object' ? value : null;
+      } catch {
+        return null;
+      }
+    })(),
     theme: user.theme ?? null,
     roles: user.roles,
     permissions: user.permissions,
@@ -153,6 +186,39 @@ authRouter.get('/me', authenticate, async (req: Request, res: Response) => {
     phoneVerified: Boolean(user.phone_verified_at),
     emailVerified: Boolean(user.email_verified_at),
     avatarUrl: user.avatar_url ?? null,
+    profilePhoto: (() => {
+      const details = user.profile_details;
+      if (!details) return null;
+      try {
+        const parsed = typeof details === 'string' ? JSON.parse(details) : details;
+        const value = (parsed as { profilePhoto?: unknown }).profilePhoto;
+        return typeof value === 'string' && value.startsWith('data:image/') ? value : null;
+      } catch {
+        return null;
+      }
+    })(),
+    geolocation: (() => {
+      const details = user.profile_details;
+      if (!details) return null;
+      try {
+        const parsed = typeof details === 'string' ? JSON.parse(details) : details;
+        const value = (parsed as { geolocation?: unknown }).geolocation;
+        return typeof value === 'string' && value.trim() ? value : null;
+      } catch {
+        return null;
+      }
+    })(),
+    accessibility: (() => {
+      const details = user.profile_details;
+      if (!details) return null;
+      try {
+        const parsed = typeof details === 'string' ? JSON.parse(details) : details;
+        const value = (parsed as { accessibility?: unknown }).accessibility;
+        return value && typeof value === 'object' ? value : null;
+      } catch {
+        return null;
+      }
+    })(),
     theme: user.theme ?? null,
     roles: user.roles,
     permissions: user.permissions,

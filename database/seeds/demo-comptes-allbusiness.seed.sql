@@ -75,13 +75,13 @@ SELECT id, 'Atelier Papy — plomberie & électricité',
 FROM users WHERE email = 'prestataire@allbusiness';
 
 INSERT IGNORE INTO provider_specialties (provider_id, category_id)
-SELECT p.user_id, c.id FROM provider_profiles p
+SELECT p.id, c.id FROM provider_profiles p
 JOIN users u ON u.id = p.user_id
 JOIN service_categories c ON c.slug IN ('electricite', 'plomberie')
 WHERE u.email = 'prestataire@allbusiness';
 
 INSERT IGNORE INTO provider_service_areas (provider_id, area_name)
-SELECT p.user_id, a.area FROM provider_profiles p
+SELECT p.id, a.area FROM provider_profiles p
 JOIN users u ON u.id = p.user_id
 CROSS JOIN (SELECT 'Brazzaville — Moungali' AS area UNION SELECT 'Brazzaville — Poto-Poto' UNION SELECT 'Brazzaville — Bacongo') a
 WHERE u.email = 'prestataire@allbusiness';

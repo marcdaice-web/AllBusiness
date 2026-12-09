@@ -1,7 +1,7 @@
 import { AppError } from '../../common/errors/app-error.js';
 import { execute, query, queryOne, withTransaction, type PoolConnection } from '../../config/database.js';
 import { audit } from '../../common/utils/audit.js';
-import { notify } from '../../common/utils/notifications.js';
+import { notify, notifyRoles } from '../../common/utils/notifications.js';
 import { dualValidationThreshold } from '../../common/utils/settings.js';
 import { computeCommissionBp } from '../../common/utils/money.js';
 import { toCamel } from '../../common/utils/normalize.js';
@@ -43,7 +43,9 @@ export async function providerDue(missionId: number): Promise<number> {
   }>(
     `SELECT
        (SELECT COALESCE(SUM(amount), 0) FROM payments WHERE mission_id = ? AND status IN ('confirmed','reconciled')) AS confirmed,
-       (SELECT COALESCE(SUM(amount), 0) FROM refunds WHERE mission_id = ? AND status = 'processed') AS refunds,
+       (SELECT COALESCE(SUM(r.amount), 0) FROM refunds r
+          JOIN payments rp ON rp.id = r.payment_id
+         WHERE rp.mission_id = ? AND r.status = 'processed') AS refunds,
        (SELECT COALESCE(SUM(amount), 0) FROM commissions WHERE mission_id = ? AND kind = 'charge') AS charge,
        (SELECT COALESCE(SUM(amount), 0) FROM commissions WHERE mission_id = ? AND kind = 'reversal') AS reversal,
        (SELECT COALESCE(SUM(amount), 0) FROM payouts WHERE mission_id = ? AND status IN ('approved','paid')) AS payouts`,
@@ -129,7 +131,43 @@ export async function preparePayout(
     context: { amount, due, status, threshold },
   });
 
+  // Rappel temps réel au responsable financier : un reversement attend sa décision.
+  if (status === 'pending_validation') {
+    await notifyRoles(['finance_validator'], {
+      event: 'payout.prepared',
+      title: 'Reversement à valider',
+      body: `Un reversement de ${amount} FCFA attend votre décision (référence ${payoutPublicId}).`,
+      channel: 'in_app',
+      link: '/espace-finance/reversements',
+      senderLabel: actor.publicId,
+    }).catch(() => undefined);
+  }
+
   return { publicId: payoutPublicId, amount, due, status, requiresDualValidation: amount >= threshold };
+}
+
+/** Marque un reversement « en cours d'examen » sans le valider ni le payer. */
+export async function examinePayout(actor: Actor, payoutPublicId: string) {
+  if (!actor.permissions.has('payout.validate')) {
+    throw AppError.forbidden('Permission de validation de reversement manquante');
+  }
+  const result = await execute(
+    null,
+    `UPDATE payouts SET examined_at = NOW()
+     WHERE public_id = ? AND status = 'pending_validation'`,
+    [payoutPublicId],
+  );
+  if ((result as unknown as { affectedRows?: number }).affectedRows === 0) {
+    throw AppError.invalidTransition('Seul un reversement en attente peut être examiné');
+  }
+  await audit({
+    actorId: actor.id,
+    actorLabel: actor.publicId,
+    action: 'payout.examined',
+    entityType: 'payout',
+    entityId: payoutPublicId,
+  });
+  return { publicId: payoutPublicId, examined: true };
 }
 
 export async function validatePayout(actor: Actor, payoutPublicId: string, action: 'approve' | 'reject', reason?: string) {
@@ -173,9 +211,17 @@ export async function validatePayout(actor: Actor, payoutPublicId: string, actio
  * prestataire diminue, la trésorerie aussi. Un reversement échoué n'est pas
  * un reversement terminé.
  */
-export async function payPayout(actor: Actor, payoutPublicId: string) {
+export async function payPayout(actor: Actor, payoutPublicId: string, externalReference?: string) {
   if (!actor.permissions.has('payout.prepare') && !actor.permissions.has('payout.validate')) {
     throw AppError.forbidden('Permission de versement manquante');
+  }
+  const transactionReference = externalReference?.trim() || null;
+  if (transactionReference) {
+    const dup = await queryOne(
+      'SELECT 1 AS x FROM payouts WHERE external_reference = ? AND public_id <> ?',
+      [transactionReference, payoutPublicId],
+    );
+    if (dup) throw AppError.conflict('Cette référence de transaction est déjà utilisée');
   }
 
   const result = await withTransaction(async (conn) => {
@@ -190,8 +236,10 @@ export async function payPayout(actor: Actor, payoutPublicId: string) {
     }
 
     const [res] = await conn.query(
-      `UPDATE payouts SET status = 'paid', paid_at = NOW() WHERE id = ? AND status = 'approved'`,
-      [payout.id],
+      `UPDATE payouts
+       SET status = 'paid', paid_at = NOW(), external_reference = COALESCE(?, external_reference)
+       WHERE id = ? AND status = 'approved'`,
+      [transactionReference, payout.id],
     );
     if ((res as { affectedRows: number }).affectedRows !== 1) {
       throw AppError.conflict('Versement déjà traité');
@@ -232,7 +280,7 @@ export async function payPayout(actor: Actor, payoutPublicId: string) {
         commissionRetained: payout.commission_amount,
         netPaid: payout.amount,
         method: payout.method,
-        externalReference: payout.external_reference,
+        externalReference: transactionReference ?? payout.external_reference,
         paidBy: actor.publicId,
         paidAt: new Date().toISOString(),
       },
@@ -310,9 +358,14 @@ export async function listPayouts(
   const totalRow = await queryOne<{ n: number }>(`SELECT COUNT(*) AS n FROM payouts po ${whereSql}`, params);
   const items = await query(
     `SELECT po.public_id, po.amount, po.commission_amount, po.method, po.status, po.created_at, po.paid_at,
+            po.examined_at, po.external_reference,
             m.public_id AS mission_public_id, m.title AS mission_title,
+            COALESCE(NULLIF(pu.business_name, ''), NULLIF(TRIM(CONCAT_WS(' ', pu.first_name, pu.last_name)), ''), pu.public_id) AS beneficiary_name,
+            'prestataire' AS beneficiary_type,
             (SELECT rc.reference FROM receipts rc WHERE rc.payout_id = po.id ORDER BY rc.id DESC LIMIT 1) AS receipt_reference
-     FROM payouts po JOIN missions m ON m.id = po.mission_id
+     FROM payouts po
+     JOIN missions m ON m.id = po.mission_id
+     LEFT JOIN users pu ON pu.id = po.provider_user_id
      ${whereSql} ORDER BY po.id DESC LIMIT ? OFFSET ?`,
     [...params, filters.pageSize, (filters.page - 1) * filters.pageSize],
   );

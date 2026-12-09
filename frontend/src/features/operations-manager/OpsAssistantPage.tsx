@@ -3,6 +3,7 @@
 // compatibilité. Elle recommande et explique : la décision d'attribution reste
 // humaine. « Retenir » ouvre l'attribution avec le prestataire présélectionné.
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useAutoDismiss } from '../../common/hooks/useAutoDismiss';
 import { useNavigate } from 'react-router-dom';
 import { Bot, Check, Columns3, FileText, Play, RotateCcw, Search, Sparkles, UserCheck, X } from 'lucide-react';
 import { ApiError } from '../../api/client';
@@ -51,7 +52,11 @@ export function OpsAssistantPage() {
   const [missions, setMissions] = useState<MissionDetail[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  useAutoDismiss(error, setError);
   const [notice, setNotice] = useState('');
+  useAutoDismiss(notice, setNotice);
+  /** Message éphémère (2 s) affiché entre le texte descriptif et les filtres. */
+  const [flash, setFlash] = useState('');
   const [searchInput, setSearchInput] = useState('');
   const [sectorFilter, setSectorFilter] = useState('');
   const [areaFilter, setAreaFilter] = useState('');
@@ -98,6 +103,13 @@ export function OpsAssistantPage() {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  // Le rappel « aucun prestataire compatible » ne reste affiché que 2 secondes.
+  useEffect(() => {
+    if (!flash) return;
+    const timer = window.setTimeout(() => setFlash(''), 2000);
+    return () => window.clearTimeout(timer);
+  }, [flash]);
 
   // Seules les demandes validées par les opérations peuvent être analysées
   // pour choisir un prestataire : aucune analyse sur un dossier déjà affecté.
@@ -174,7 +186,9 @@ export function OpsAssistantPage() {
       }));
       setInsights(enriched);
       if (enriched.length === 0) {
-        setNotice('Aucun prestataire compatible n’a été trouvé pour cette demande. Vérifiez les compétences et la localisation.');
+        setFlash('Aucun prestataire compatible n’a été trouvé pour cette demande.');
+      } else {
+        setFlash('');
       }
     } catch (err) {
       setAnalysis(null);
@@ -240,6 +254,11 @@ export function OpsAssistantPage() {
         L’assistance intelligente facilite l’analyse et la prise de décision. La décision finale appartient toujours à l’utilisateur habilité.
       </p>
 
+      {/* Emplacement réservé : le message temporaire ne décale aucun autre élément. */}
+      <div className="ops-ai-flash" role="status" aria-live="polite">
+        {flash ? <span className="ops-ai-flash__msg">{flash}</span> : null}
+      </div>
+
       {error ? <div className="cp-alert cp-alert--error">{error}</div> : null}
       {notice ? <div className="cp-alert cp-alert--info">{notice}</div> : null}
 
@@ -247,7 +266,7 @@ export function OpsAssistantPage() {
 
       {!loading ? (
         <div className="ops-ai-layout">
-          <div className="ops-ai-filters-line">
+          <div className="ops-filters">
             <div className="ops-filters__row">
               <label className="cp-field ops-filter-search">
                 <span>Recherche dans les demandes validées</span>
@@ -271,15 +290,6 @@ export function OpsAssistantPage() {
                 <select className="cp-select" value={areaFilter} onChange={(e) => setAreaFilter(e.target.value)}>
                   <option value="">Toutes les zones</option>
                   {areas.map((area) => <option key={area} value={area}>{area}</option>)}
-                </select>
-              </label>
-              <label className="cp-field">
-                <span>Demande à analyser</span>
-                <select className="cp-select" value={selected ?? ''} onChange={(e) => chooseRequest(e.target.value || null)}>
-                  <option value="">Sélectionner une demande</option>
-                  {visible.map((r) => (
-                    <option key={r.publicId} value={r.publicId}>{r.reference} — {r.title}</option>
-                  ))}
                 </select>
               </label>
             </div>
@@ -353,11 +363,13 @@ export function OpsAssistantPage() {
                       <h2><Bot size={17} /> Synthèse de l’analyse</h2>
                       <p>{analysis.request.reference || analysis.request.publicId} · {analysis.request.title}</p>
                     </div>
-                    <div className="ops-filters__actions">
-                      <span className="ops-ai-score">{analysis.completeness}% complétude</span>
-                      <button type="button" className="cp-icon-btn" onClick={() => setSummaryOpen(false)} aria-label="Fermer la synthèse" title="Fermer la synthèse">
-                        <X size={16} />
-                      </button>
+                                        <div className="ops-filters__actions">
+                      <span className="ops-ai-score">
+                        {analysis.completeness}% complétude
+                        <button type="button" className="cp-icon-btn" onClick={() => setSummaryOpen(false)} aria-label="Fermer la synthèse" title="Fermer la synthèse">
+                          <X size={14} />
+                        </button>
+                      </span>
                     </div>
                   </div>
                   <div className="cp-card__body">
@@ -367,6 +379,16 @@ export function OpsAssistantPage() {
                       <span>Secteur : {analysis.request.categoryName || '—'}</span>
                       <span>Localisation : {analysis.request.location || '—'}</span>
                       <span>KYC client : {analysis.request.kycStatus || 'non renseigné'}</span>
+                    </div>
+                    <div className="ops-ai-facts" style={{ marginTop: 8 }}>
+                      <span>
+                        Centre d’appels : {analysis.request.takenInCharge
+                          ? `dossier pris en charge${analysis.request.assignedAgent?.name ? ` par ${analysis.request.assignedAgent.name}` : analysis.request.assignedAgent?.publicId ? ` par ${analysis.request.assignedAgent.publicId}` : ''}`
+                          : 'aucune prise en charge enregistrée'}
+                      </span>
+                      <span>
+                        KYC : une prise en charge ne vaut ni validation ni rejet — la décision reste humaine.
+                      </span>
                     </div>
                     {analysis.findings.length > 0 ? (
                       <details className="ops-ai-findings">

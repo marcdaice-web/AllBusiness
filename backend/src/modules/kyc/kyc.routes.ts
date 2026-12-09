@@ -104,6 +104,36 @@ kycRouter.post(
   },
 );
 
+const observationSchema = z.object({
+  note: z.string().trim().min(3).max(1000),
+});
+
+/** POST /api/v1/kyc/cases/:publicId/observations — observation interne de l'examinateur */
+kycRouter.post(
+  '/cases/:publicId/observations',
+  authenticate,
+  requirePermission('kyc.review'),
+  validate(observationSchema),
+  async (req, res) => {
+    ok(res, await service.addObservation(actor(req), req.params.publicId, req.body.note), undefined, 201);
+  },
+);
+
+/** POST /api/v1/kyc/cases/:publicId/take-charge — prise en charge par un agent. */
+kycRouter.post(
+  '/cases/:publicId/take-charge',
+  authenticate,
+  requirePermission('kyc.review'),
+  async (req, res) => {
+    ok(res, await service.takeCharge(actor(req), req.params.publicId));
+  },
+);
+
+/** POST /api/v1/kyc/cases/:publicId/resume — reprise d'un dossier rejeté (§6.4). */
+kycRouter.post('/cases/:publicId/resume', authenticate, requirePermission('kyc.submit'), async (req, res) => {
+  ok(res, await service.resumeRejectedCase(actor(req), req.params.publicId));
+});
+
 /** POST /api/v1/kyc/documents — téléversement vers le stockage privé (§6.5, §21.3) */
 kycRouter.post(
   '/documents',

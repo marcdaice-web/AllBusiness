@@ -1,0 +1,49 @@
+/* Gestion des publicités (administrateur principal). */
+.adm-ads-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.adm-ads-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 13px 15px;
+  border-radius: 14px;
+  border: 1px solid var(--cl-line, var(--line));
+  background: var(--cl-surface, var(--surface));
+}
+.adm-ads-stat strong {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--cl-ink, var(--text));
+  font-variant-numeric: tabular-nums;
+}
+.adm-ads-stat span {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--cl-muted, var(--muted));
+}
+
+@media (max-width: 620px) {
+  .adm-ads-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Bouton Retour : fond blanc, texte et flèche noirs, sans soulignement. */
+.adm-back-btn,
+.adm-back-btn:hover,
+.adm-back-btn:focus-visible {
+  background: #ffffff !important;
+  border-color: #d0d5dd !important;
+  color: #0b1220 !important;
+  text-decoration: none;
+}
+.adm-back-btn svg { color: #0b1220; }
+[data-theme='dark'] .adm-back-btn,
+[data-theme='dark'] .adm-back-btn:hover,
+[data-theme='dark'] .adm-back-btn:focus-visible {
+  background: #ffffff !important;
+  border-color: #ffffff !important;
+  color: #0b1220 !important;
+}

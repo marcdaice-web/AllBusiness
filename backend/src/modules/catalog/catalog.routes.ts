@@ -6,6 +6,7 @@ import { validate } from '../../common/middlewares/validate.middleware.js';
 import { ok } from '../../common/http.js';
 import { AppError } from '../../common/errors/app-error.js';
 import { execute, query, queryOne } from '../../config/database.js';
+import { verifyPassword } from '../../common/utils/security.js';
 import { audit } from '../../common/utils/audit.js';
 
 const categorySchema = z.object({
@@ -141,5 +142,45 @@ catalogRouter.patch(
       context: { previous: before, next: req.body },
     });
     ok(res, { id, updated: true });
+  },
+);
+
+
+/** DELETE /api/v1/categories/:id — suppression d'un secteur (sans enfants ni usage). */
+catalogRouter.delete(
+  '/:id',
+  authenticate,
+  requirePermission('catalog.admin'),
+  validate(z.object({ password: z.string().min(1).max(128) })),
+  async (req, res) => {
+    const admin = await queryOne<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = ?', [req.auth!.id]);
+    if (!admin || !(await verifyPassword(req.body.password, admin.password_hash))) {
+      throw AppError.forbidden('Mot de passe administrateur incorrect');
+    }
+    const id = Number(req.params.id);
+    const node = await queryOne<{ id: number; name: string }>(
+      'SELECT id, name FROM service_categories WHERE id = ?',
+      [id],
+    );
+    if (!node) throw AppError.notFound('Secteur introuvable');
+    const child = await queryOne<{ id: number }>(
+      'SELECT id FROM service_categories WHERE parent_id = ? LIMIT 1',
+      [id],
+    );
+    if (child) throw AppError.badRequest('Supprimez d’abord les sous-secteurs associés.');
+    try {
+      await execute(null, 'DELETE FROM service_categories WHERE id = ?', [id]);
+    } catch (err) {
+      throw AppError.badRequest('Ce secteur est utilisé et ne peut pas être supprimé.');
+    }
+    await audit({
+      actorId: req.auth!.id,
+      actorLabel: req.auth!.publicId,
+      action: 'catalog.delete',
+      entityType: 'service_category',
+      entityId: String(id),
+      context: { name: node.name },
+    });
+    ok(res, { id, deleted: true });
   },
 );

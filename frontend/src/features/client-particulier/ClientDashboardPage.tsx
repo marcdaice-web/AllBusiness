@@ -87,7 +87,9 @@ export function ClientDashboardPage() {
 
   const hour = new Date().getHours();
   const greeting = hour < 18 ? 'Bonjour' : 'Bonsoir';
-  const firstName = user?.firstName?.trim() || displayName(user).split(' ')[0];
+  // Prénom et nom exactement issus du profil du client connecté.
+  const fullName =
+    `${user?.firstName?.trim() ?? ''} ${user?.lastName?.trim() ?? ''}`.trim() || displayName(user);
 
   const stats = useMemo(() => {
     const submitted = requests.length;
@@ -141,7 +143,7 @@ export function ClientDashboardPage() {
       <section className="cp-hero">
         <div className="cp-hero__body">
           <div className="cp-hero__eyebrow">Espace client particulier</div>
-          <h1>{greeting}, {firstName}.</h1>
+          <h1>{greeting}, {fullName}</h1>
           <p>
             {stats.running > 0
               ? `${stats.running} mission${stats.running > 1 ? 's' : ''} en cours · ${stats.processing} demande${stats.processing > 1 ? 's' : ''} en traitement.`

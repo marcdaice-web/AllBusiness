@@ -14,59 +14,31 @@ export const LEGAL_UPDATED = UPDATED;
 function LegalDoc({
   title,
   intro,
-  showSupport = true,
-  showHeaderLinks = true,
   children,
 }: {
   title: string;
   intro: string;
-  /** « Support » en bas à droite du footer : retiré sur Conditions et Confidentialité. */
-  showSupport?: boolean;
-  /** Bandeau haut « Accueil » / « Créer un compte » : retiré sur Conditions et Confidentialité. */
-  showHeaderLinks?: boolean;
   children: ReactNode;
 }) {
   // Ouverture TOUJOURS en haut de page, y compris depuis le footer.
   useEffect(() => { window.scrollTo(0, 0); }, []);
 
+  /* Page légale épurée : ni bandeau « ALL BUSINESS Congo », ni liens
+     « Accueil » / « Créer un compte », ni footer. Un bouton « Retour » à gauche du
+     titre renvoie à l'accueil, précisément à l'emplacement du footer. */
   return (
-    <div className="public-page">
-      <header className="public-nav">
-        <Link to="/" className="public-nav__brand">
-          <strong>ALL BUSINESS</strong>
-          <span>Congo</span>
-        </Link>
-        <nav className="public-nav__links">
-          {showHeaderLinks ? (
-            <>
-              <Link to="/">Accueil</Link>
-              <Link to="/register" className="public-btn-outline" style={{ padding: '8px 16px' }}>Créer un compte</Link>
-            </>
-          ) : null}
-        </nav>
-      </header>
-
+    <div className="public-page public-page--legal">
       <main className="public-doc">
         <article className="public-doc__card">
-          <h1>{title}</h1>
+          <div className="public-doc__head">
+            <Link className="public-doc__back" to="/#footer">← Retour</Link>
+            <h1>{title}</h1>
+          </div>
           <p className="public-doc__updated">Version en vigueur depuis : {UPDATED}</p>
           <p>{intro}</p>
           {children}
-          {/* Aucun bouton « Retour » en fin de texte juridique (correction 02/11) :
-              les fenêtres des formulaires ne comportent que leur « X » de fermeture. */}
         </article>
       </main>
-
-      <footer className="public-footer">
-        <div className="public-footer__bottom" style={{ maxWidth: 'none', display: 'flex', justifyContent: 'space-between' }}>
-          <span>© {new Date().getFullYear()} ALL BUSINESS</span>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            {showSupport ? <Link to="/support-public">Support</Link> : null}
-            <Link to="/support-public" style={{ color: 'var(--primary)', fontWeight: 600 }}>Service Juridique</Link>
-          </div>
-        </div>
-        <div className="public-doc__signature">ALL BUSINESS — équipe technique</div>
-      </footer>
     </div>
   );
 }
@@ -154,7 +126,7 @@ export function ConditionsContent() {
 export function ConditionsPage() {
   const doc = LEGAL_DOCS.conditions;
   return (
-    <LegalDoc title={doc.title} intro={doc.intro} showSupport={doc.showSupport} showHeaderLinks={doc.showHeaderLinks}>
+    <LegalDoc title={doc.title} intro={doc.intro}>
       <doc.Content />
     </LegalDoc>
   );
@@ -213,7 +185,7 @@ export function PrivacyContent() {
 export function PrivacyPage() {
   const doc = LEGAL_DOCS.confidentialite;
   return (
-    <LegalDoc title={doc.title} intro={doc.intro} showSupport={doc.showSupport} showHeaderLinks={doc.showHeaderLinks}>
+    <LegalDoc title={doc.title} intro={doc.intro}>
       <doc.Content />
     </LegalDoc>
   );
@@ -259,7 +231,7 @@ export function LegalNoticeContent() {
 export function LegalNoticePage() {
   const doc = LEGAL_DOCS['mentions-legales'];
   return (
-    <LegalDoc title={doc.title} intro={doc.intro} showSupport={doc.showSupport} showHeaderLinks={doc.showHeaderLinks}>
+    <LegalDoc title={doc.title} intro={doc.intro}>
       <doc.Content />
     </LegalDoc>
   );
@@ -278,29 +250,23 @@ export type LegalDocKey = 'conditions' | 'confidentialite' | 'mentions-legales';
  */
 export const LEGAL_DOCS: Record<
   LegalDocKey,
-  { title: string; intro: string; showSupport: boolean; showHeaderLinks: boolean; Content: () => ReactNode }
+  { title: string; intro: string; Content: () => ReactNode }
 > = {
   conditions: {
     title: "Conditions d'utilisation",
     intro:
       "Les présentes conditions encadrent l'utilisation de la plateforme ALL BUSINESS par les visiteurs, clients, entreprises et prestataires. Elles se lisent avec la politique de confidentialité et les mentions légales, publiées séparément sur ce site.",
-    showSupport: false,
-    showHeaderLinks: false,
     Content: ConditionsContent,
   },
   confidentialite: {
     title: 'Confidentialité des données',
     intro:
       'La présente politique décrit quelles données ALL BUSINESS collecte, pourquoi, combien de temps elles sont conservées et comment elles sont protégées.',
-    showSupport: false,
-    showHeaderLinks: false,
     Content: PrivacyContent,
   },
   'mentions-legales': {
     title: 'Mentions légales',
     intro: "Informations légales relatives à l'éditeur et à l'hébergement de la plateforme ALL BUSINESS.",
-    showSupport: true,
-    showHeaderLinks: true,
     Content: LegalNoticeContent,
   },
 };

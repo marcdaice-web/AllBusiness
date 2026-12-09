@@ -63,10 +63,24 @@ payoutsRouter.post(
   },
 );
 
-/** POST /api/v1/payouts/:publicId/pay — exécution (§10.3) : trésorerie et dette diminuent ensemble. */
-payoutsRouter.post('/:publicId/pay', async (req, res) => {
-  ok(res, await service.payPayout(actor(req), req.params.publicId));
+/** POST /api/v1/payouts/:publicId/examine — ouvre l'examen sans valider le reversement. */
+payoutsRouter.post('/:publicId/examine', requirePermission('payout.validate'), async (req, res) => {
+  ok(res, await service.examinePayout(actor(req), req.params.publicId));
 });
+
+/** POST /api/v1/payouts/:publicId/pay — exécution (§10.3) : trésorerie et dette diminuent ensemble.
+ *  La référence de transaction confirme le paiement réellement effectué. */
+payoutsRouter.post(
+  '/:publicId/pay',
+  validate(
+    z.object({
+      externalReference: z.string().trim().min(3).max(80).optional(),
+    }),
+  ),
+  async (req, res) => {
+    ok(res, await service.payPayout(actor(req), req.params.publicId, req.body.externalReference));
+  },
+);
 
 /** POST /api/v1/payouts/:publicId/fail — échec tracé (§10.3). */
 payoutsRouter.post(

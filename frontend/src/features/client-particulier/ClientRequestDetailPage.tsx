@@ -2,7 +2,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Download, FileText, Paperclip, UserRound } from 'lucide-react';
-import { requestsApi, type RequestDetail } from '../../api/endpoints';
+import {
+  missionsApi,
+  paymentsApi,
+  requestsApi,
+  type ClientPaymentRequest,
+  type MissionDetail,
+  type PaymentItem,
+  type RequestDetail,
+} from '../../api/endpoints';
 import {
   CAlert,
   CEmpty,
@@ -17,17 +25,12 @@ import {
   labelFor,
 } from './client-ui';
 
-const STEPS = [
-  { key: 'submitted', label: 'Demande reçue' },
-  { key: 'in_review', label: 'Prise en charge' },
-  { key: 'assigned', label: 'Agent affecté' },
-  { key: 'mission_created', label: 'Mission créée' },
-  { key: 'closed', label: 'Dossier clôturé' },
-];
-
-function stepIndex(status: string): number {
-  const index = STEPS.findIndex((s) => s.key === status);
-  return index >= 0 ? index : status === 'cancelled' ? 0 : 1;
+interface ProgressStep {
+  key: string;
+  label: string;
+  done: boolean;
+  date?: string | null;
+  detail?: string | null;
 }
 
 export function ClientRequestDetailPage() {
@@ -38,11 +41,30 @@ export function ClientRequestDetailPage() {
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [downloading, setDownloading] = useState('');
+  const [mission, setMission] = useState<MissionDetail | null>(null);
+  const [payments, setPayments] = useState<PaymentItem[]>([]);
+  const [paymentRequests, setPaymentRequests] = useState<ClientPaymentRequest[]>([]);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      setRequest(await requestsApi.get(publicId));
+      const detail = await requestsApi.get(publicId);
+      setRequest(detail);
+      const firstMission = detail.missions?.[0]?.publicId;
+      if (firstMission) {
+        const [missionRes, payRes, requestRes] = await Promise.all([
+          missionsApi.get(firstMission).catch(() => null),
+          paymentsApi.list({ missionPublicId: firstMission, page: 1, pageSize: 100 }).catch(() => null),
+          paymentsApi.requests({ missionPublicId: firstMission }).catch(() => null),
+        ]);
+        setMission(missionRes);
+        setPayments(payRes ? (Array.isArray(payRes) ? payRes : payRes.items ?? []) : []);
+        setPaymentRequests(requestRes ? (Array.isArray(requestRes) ? requestRes : requestRes.items ?? []) : []);
+      } else {
+        setMission(null);
+        setPayments([]);
+        setPaymentRequests([]);
+      }
       setError('');
     } catch (err) {
       setError(errorMessage(err, 'Cette demande est introuvable.'));
@@ -52,6 +74,13 @@ export function ClientRequestDetailPage() {
   }, [publicId]);
 
   useEffect(() => { void load(); }, [load]);
+
+  // Évolution automatique : le suivi est relu régulièrement depuis les données
+  // réellement enregistrées, sans actualisation manuelle du client.
+  useEffect(() => {
+    const timer = window.setInterval(() => { void load(); }, 20000);
+    return () => window.clearInterval(timer);
+  }, [load]);
 
   const download = async (filePublicId: string, name: string) => {
     setDownloading(filePublicId);
@@ -75,7 +104,49 @@ export function ClientRequestDetailPage() {
     );
   }
 
-  const index = stepIndex(request.status);
+  // Étapes construites à partir des opérations réelles (circuit, mission,
+  // paiements) : les étapes existantes sont conservées, les autres ajoutées.
+  const workflowSteps = request.workflow?.steps ?? [];
+  const agentTransmit = workflowSteps.find((step) => step.stage === 'agent_review' && step.action === 'transmit');
+  const agentSignature = workflowSteps.find((step) => step.stage === 'agent_review' && Boolean(step.signatureName || step.signatureImage));
+  const opsReturn = workflowSteps.filter((step) => step.stage === 'ops_review' && step.action === 'return').slice(-1)[0];
+  const opsValidate = workflowSteps.find((step) => step.stage === 'ops_review' && step.action === 'validate');
+  const financeValidate = workflowSteps.find((step) => step.stage === 'finance_review' && step.action === 'validate');
+  const complementStep = workflowSteps.find((step) => (step.note ?? '').toLowerCase().startsWith('complément demandé'));
+  const returnedAt = opsReturn ? new Date(opsReturn.createdAt).getTime() : 0;
+  const retransmitted = Boolean(
+    opsReturn && agentTransmit && new Date(agentTransmit.createdAt).getTime() > returnedAt,
+  );
+  const order = mission?.orders?.[0] ?? null;
+  const confirmedPaid = payments
+    .filter((payment) => ['confirmed', 'reconciled'].includes(payment.status))
+    .reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+  const paymentConfirmed = confirmedPaid > 0 || paymentRequests.some((row) => row.status === 'confirmed');
+  const depositCovered = Boolean(mission && (Number(mission.depositAmount ?? 0) <= 0 || confirmedPaid >= Number(mission.depositAmount ?? 0)));
+  const financeApproved = order?.financeDecision === 'approved';
+  const missionStarted = Boolean(mission && ['in_progress', 'on_hold', 'evidence_submitted', 'awaiting_client_confirmation', 'completed', 'closed'].includes(mission.status));
+  const missionEnded = Boolean(mission && ['evidence_submitted', 'awaiting_client_confirmation', 'completed', 'closed'].includes(mission.status));
+
+  const progress: ProgressStep[] = [
+    { key: 'created-received', label: 'Demande créée et reçue', done: true, date: request.createdAt },
+    { key: 'transmitted-agent', label: "Demande transmise à l'agent du centre d'appel", done: Boolean(agentTransmit), date: agentTransmit?.createdAt },
+    { key: 'taken', label: 'Dossier pris en charge', done: Boolean(agentTransmit) || ['in_review', 'assigned', 'mission_created', 'closed'].includes(request.status), date: agentTransmit?.createdAt },
+    { key: 'verification', label: 'Vérification du dossier en cours', done: Boolean(agentTransmit) || Boolean(agentSignature), date: agentTransmit?.createdAt },
+    { key: 'complement', label: 'Complément ou correction demandé', done: Boolean(complementStep), date: complementStep?.createdAt, detail: complementStep?.note },
+    { key: 'completed-retransmitted', label: 'Dossier complété et retransmis', done: retransmitted, date: agentTransmit?.createdAt },
+    { key: 'validated', label: 'Dossier validé', done: Boolean(opsValidate) || Boolean(financeValidate) || financeApproved, date: opsValidate?.createdAt },
+    { key: 'provider-search', label: "Recherche d'un prestataire", done: Boolean(opsValidate) || Boolean(mission), date: opsValidate?.createdAt },
+    { key: 'provider-assigned', label: 'Prestataire affecté', done: Boolean(mission), date: mission?.createdAt },
+    { key: 'order-sent', label: 'Ordre de mission transmis', done: Boolean(order?.sentAt) && Boolean(financeApproved), date: order?.sentAt },
+    { key: 'mission-accepted', label: 'Mission acceptée par le prestataire', done: Boolean(order?.providerSignedAt) || Boolean(mission && ['in_progress', 'on_hold', 'evidence_submitted', 'awaiting_client_confirmation', 'completed', 'closed'].includes(mission.status)), date: order?.providerSignedAt },
+    { key: 'payment-waiting', label: "Paiement en attente de vérification", done: paymentRequests.some((row) => ['requested', 'proof_submitted'].includes(row.status)), date: paymentRequests[0]?.createdAt },
+    { key: 'payment-confirmed', label: 'Paiement confirmé par le responsable financier', done: paymentConfirmed },
+    { key: 'mission-running', label: "Mission en cours d'exécution", done: missionStarted },
+    { key: 'closed', label: 'Mission terminée et dossier clôturé', done: missionEnded || request.status === 'closed' || mission?.status === 'closed' },
+  ];
+  const doneCount = progress.filter((step) => step.done).length;
+  const percent = Math.round((doneCount / progress.length) * 100);
+  const currentStep = progress.find((step) => !step.done)?.key;
 
   return (
     <>
@@ -93,14 +164,25 @@ export function ClientRequestDetailPage() {
           <StatusBadge status={request.status} label={labelFor('request', request.status)} />
           <span className="cp-hint">Agent responsable : <strong style={{ color: 'var(--cp-ink)' }}>{(request as { agentName?: string }).agentName || 'en attente d’affectation'}</strong></span>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${STEPS.length}, 1fr)`, gap: 6 }}>
-          {STEPS.map((s, i) => (
-            <div key={s.key} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div style={{ height: 7, borderRadius: 99, background: i <= index ? 'var(--cp-primary)' : 'var(--cp-surface-3)' }} />
-              <span className="cp-hint" style={{ fontSize: 10.6, fontWeight: i <= index ? 700 : 500, color: i <= index ? 'var(--cp-ink)' : 'var(--cp-muted)' }}>{s.label}</span>
-            </div>
-          ))}
+        <div className="cp-progress" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
+          <span style={{ width: `${percent}%` }} />
         </div>
+        <p className="cp-hint" style={{ margin: '6px 0 14px' }}>{doneCount} étape(s) sur {progress.length} terminée(s) · {percent} %</p>
+        <ul className="cp-timeline">
+          {progress.map((step) => {
+            const current = step.key === currentStep;
+            return (
+              <li key={step.key} style={{ opacity: step.done || current ? 1 : 0.55 }}>
+                <strong>
+                  {step.label}
+                  {current ? ' — en cours' : step.done ? ' — terminée' : ' — en attente'}
+                </strong>
+                {step.detail ? <p>{step.detail}</p> : null}
+                <small>{step.date ? formatDateTime(step.date) : step.done ? 'Terminée' : 'En attente'}</small>
+              </li>
+            );
+          })}
+        </ul>
       </CPanel>
 
       <div className="cp-detail-grid" style={{ marginTop: 16 }}>

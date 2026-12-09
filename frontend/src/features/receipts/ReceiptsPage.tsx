@@ -1,15 +1,23 @@
 // Reçus -- ALL BUSINESS : liste, téléchargement, annulation tracée.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowLeft, Download, Eye } from 'lucide-react';
 import { ApiError } from '../../api/client';
 import { receiptsApi, type ReceiptItem } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
-import { Alert, Badge, Button, Empty, Input, Modal, PageHeader, Select, Spinner, DataTable } from '../../components/ui';
+import { Alert, Badge, Button, Empty, Input, Modal, Select, Spinner, DataTable } from '../../components/ui';
 import { formatDateTime, formatFcfa } from '../../common/format';
 
-const STATUSES = ['issued', 'cancelled', 'replaced'].map((s) => ({
-  value: s,
-  label: { issued: 'mis', cancelled: 'ANNULÉ', replaced: 'REMPLACÉ' }[s] ?? s,
-}));
+const STATUSES = [
+  { value: 'paye', label: 'Payé' },
+  { value: 'attente', label: 'En attente' },
+  { value: 'echec', label: 'Échoué' },
+];
+
+const TYPE_OPTIONS = [
+  { value: 'recent', label: 'Récent' },
+  { value: 'old', label: 'Ancien' },
+];
 
 export function ReceiptsPage() {
   const { can } = useAuth();
@@ -18,14 +26,38 @@ export function ReceiptsPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState('');
+  const [typeFilter, setTypeFilter] = useState('');
   const [cancel, setCancel] = useState<ReceiptItem | null>(null);
   const [reason, setReason] = useState('');
   const [cancelError, setCancelError] = useState('');
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewRef, setPreviewRef] = useState<string | null>(null);
+  const [modelPreviewUrl, setModelPreviewUrl] = useState<string | null>(null);
+
+  const receiptStatusLabel = (value: string): string => ({
+    issued: 'Payé',
+    pending: 'En attente',
+    cancelled: 'Échoué',
+    replaced: 'Échoué',
+    failed: 'Échoué',
+  }[value] ?? value);
+
+  const receiptTypeLabel = (value: string): string => ({
+    VAL: 'Validation',
+    OM: 'Ordre de mission',
+    PAY: 'Paiement',
+    BNK: 'Opération bancaire',
+    JRN: 'Écriture comptable',
+  }[value] ?? value);
 
   const load = useCallback(async (statusFilter: string) => {
     setLoading(true);
     try {
-      const res = await receiptsApi.list({ pageSize: 100, ...(statusFilter ? { status: statusFilter } : {}) });
+      const res = await receiptsApi.list({
+        pageSize: 100,
+        ...(seeAll ? { scope: 'all' } : {}),
+        ...(statusFilter ? { status: statusFilter } : {}),
+      });
       const list = Array.isArray(res) ? res : res.items;
       setItems(list);
       setError('');
@@ -34,9 +66,19 @@ export function ReceiptsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [seeAll]);
 
   useEffect(() => { void load(status); }, [load, status]);
+
+  const filteredItems = useMemo(() => {
+    if (!typeFilter) return items;
+    const limit = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    return items.filter((item) => {
+      const issued = new Date(item.issuedAt).getTime();
+      const recent = Number.isNaN(issued) ? true : issued >= limit;
+      return typeFilter === 'recent' ? recent : !recent;
+    });
+  }, [items, typeFilter]);
 
   const doDownload = async (reference: string) => {
     setError('');
@@ -44,6 +86,28 @@ export function ReceiptsPage() {
       await receiptsApi.downloadPdf(reference);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Téléchargement du PDF impossible.');
+    }
+  };
+
+  const openModel = async () => {
+    try {
+      const url = await receiptsApi.modelViewUrl();
+      if (modelPreviewUrl) URL.revokeObjectURL(modelPreviewUrl);
+      setModelPreviewUrl(url);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Consultation du modèle impossible.');
+    }
+  };
+
+  const doConsult = async (reference: string) => {
+    setError('');
+    try {
+      const url = await receiptsApi.viewUrl(reference);
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      setPreviewUrl(url);
+      setPreviewRef(reference);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Consultation du reçu impossible.');
     }
   };
 
@@ -64,11 +128,33 @@ export function ReceiptsPage() {
 
   return (
     <>
-      <PageHeader
-        title="Reçus"
-        subtitle="Séries continues AB-TYPE-ANNÉE-00000. Les reçus validés ni modifiables, ni supprimables (R6)"
-      />
-      <section className="card receipts-filters" aria-label="Filtres des reçus">
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12, flexWrap: 'wrap' }}>
+        <Link
+          to="/reversements"
+          style={{
+            display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px',
+            border: '1px solid #d1d5db', borderRadius: 8, background: '#ffffff',
+            color: '#000000', fontWeight: 600, textDecoration: 'none',
+          }}
+        >
+          <ArrowLeft size={15} color="#000000" /> Retour
+        </Link>
+        <h1 style={{ margin: 0, color: '#000000', fontSize: 22, fontWeight: 700, textDecoration: 'none' }}>Reçu</h1>
+        <Button variant="secondary" onClick={() => void openModel()}>Modèle de reçu</Button>
+      </div>
+      <section
+        className="card receipts-filters"
+        aria-label="Filtres des reçus"
+        style={{ display: 'flex', alignItems: 'end', gap: 8, flexWrap: 'wrap', padding: 10 }}
+      >
+        <Select
+          label="Type"
+          value={typeFilter}
+          onChange={(v) => setTypeFilter(v)}
+          options={TYPE_OPTIONS}
+          allowEmpty
+          emptyLabel="Tous"
+        />
         <Select
           label="Statut"
           value={status as ''}
@@ -80,8 +166,8 @@ export function ReceiptsPage() {
       </section>
       {error ? <Alert kind="error">{error}</Alert> : null}
 
-      {items.length === 0 ? (
-        <Empty>Aucun Reçu  l'écran.</Empty>
+      {filteredItems.length === 0 ? (
+        <Empty>Aucun reçu ne correspond aux filtres sélectionnés.</Empty>
       ) : (
         <DataTable
           columns={[
@@ -90,16 +176,17 @@ export function ReceiptsPage() {
             { key: 'amount', header: 'Montant' },
             { key: 'status', header: 'Statut' },
             { key: 'issued', header: 'Émis le' },
-            { key: 'a', header: 'Actions' },
+            { key: 'a', header: 'Action' },
           ]}
-          rows={items.map((r) => [
+          rows={filteredItems.map((r) => [
             r.reference,
-            r.type,
-            <span className="money">{formatFcfa(r.amount)}</span>,
-            <Badge status={r.status} />,
+            receiptTypeLabel(r.type),
+            <span className="money">{formatFcfa(r.amount ?? 0)}</span>,
+            <Badge status={r.status} label={receiptStatusLabel(r.status)} />,
             formatDateTime(r.issuedAt),
-            <span style={{ display: 'flex', gap: 6 }}>
-              <Button variant="secondary" onClick={() => void doDownload(r.reference)}>PDF</Button>
+            <span style={{ display: 'flex', gap: 4 }}>
+              <Button variant="secondary" onClick={() => void doConsult(r.reference)} title="Consulter" aria-label="Consulter"><Eye size={15} /></Button>
+              <Button variant="secondary" onClick={() => void doDownload(r.reference)} title="Télécharger" aria-label="Télécharger"><Download size={15} /></Button>
               {r.status === 'issued' && seeAll && can('receipt.cancel') ? (
                 <Button variant="danger" onClick={() => setCancel(r)}>Annuler (motif)</Button>
               ) : null}
@@ -115,6 +202,22 @@ export function ReceiptsPage() {
         <Button variant="danger" disabled={reason.trim().length < 5} onClick={() => void doCancel()}>
           Confirmer l'annulation
         </Button>
+      </Modal>
+
+      <Modal open={previewUrl !== null} title={`Reçu — ${previewRef ?? ''}`} onClose={() => { if (previewUrl) URL.revokeObjectURL(previewUrl); setPreviewUrl(null); setPreviewRef(null); }}>
+        {previewUrl ? (
+          <iframe src={previewUrl} title={`Reçu ${previewRef}`} style={{ width: '100%', height: '72vh', border: 0, borderRadius: 8 }} />
+        ) : (
+          <Spinner label="Chargement du reçu…" />
+        )}
+      </Modal>
+
+      <Modal open={modelPreviewUrl !== null} title="Modèle de reçu — ALL BUSINESS" onClose={() => { if (modelPreviewUrl) URL.revokeObjectURL(modelPreviewUrl); setModelPreviewUrl(null); }}>
+        {modelPreviewUrl ? (
+          <iframe src={modelPreviewUrl} title="Modèle de reçu" style={{ width: '100%', height: '72vh', border: 0, borderRadius: 8 }} />
+        ) : (
+          <Spinner label="Chargement du modèle…" />
+        )}
       </Modal>
     </>
   );

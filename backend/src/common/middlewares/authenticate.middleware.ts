@@ -16,14 +16,18 @@ interface UserRow {
   status: string;
   first_name: string | null;
   last_name: string | null;
+  last_login: string | null;
 }
 
 export async function loadAuthUser(publicId: string, sid: string): Promise<AuthUser> {
   const user = await queryOne<UserRow>(
-    'SELECT id, public_id, account_type, status, first_name, last_name FROM users WHERE public_id = ?',
+    'SELECT id, public_id, account_type, status, first_name, last_name, last_login FROM users WHERE public_id = ?',
     [publicId],
   );
   if (!user) throw AppError.unauthorized('Session invalide');
+
+  // Mise à jour de la dernière connexion
+  await query(`UPDATE users SET last_login = NOW() WHERE id = ?`, [user.id]);
 
   const session = await queryOne<{ id: number }>(
     `SELECT id FROM sessions
@@ -34,6 +38,9 @@ export async function loadAuthUser(publicId: string, sid: string): Promise<AuthU
 
   if (user.status === 'suspended') {
     throw AppError.forbidden('Compte suspendu');
+  }
+  if (user.status === 'deleted') {
+    throw AppError.forbidden('Compte supprimé');
   }
 
   const roles = await query<{ code: string }[]>(
@@ -55,9 +62,11 @@ export async function loadAuthUser(publicId: string, sid: string): Promise<AuthU
     status: user.status,
     firstName: user.first_name,
     lastName: user.last_name,
+    lastLogin: user.last_login as string | null,
     roles: new Set(roles.map((r) => r.code)),
     permissions: new Set(permissions.map((p) => p.code)),
-  };
+};
+
 }
 
 export async function authenticate(req: Request, res: Response, next: NextFunction): Promise<void> {

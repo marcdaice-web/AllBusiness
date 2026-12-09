@@ -56,6 +56,7 @@ INSERT IGNORE INTO permissions (code, description) VALUES
 ('payout.prepare', 'Préparer un reversement'),
 ('payout.validate', 'Valider un reversement'),
 ('commission.view', 'Consulter les commissions'),
+('commission.manage', 'Gérer le barème officiel des commissions'),
 -- finance
 ('finance.accounts', 'Consulter les comptes de trésorerie'),
 ('finance.journal', 'Consulter le journal des écritures'),
@@ -69,6 +70,7 @@ INSERT IGNORE INTO permissions (code, description) VALUES
 ('receipt.verify', 'Vérifier publiquement une référence'),
 -- support / messagerie
 ('message.participate', 'Répondre à une conversation accessible'),
+('message.moderate', 'Supprimer un message d''une conversation suivie'),
 ('ticket.create', 'Déposer une réclamation'),
 ('ticket.handle', 'Traiter les réclamations'),
 -- pilotage

@@ -10,6 +10,7 @@ import { AppError } from '../../common/errors/app-error.js';
 import { upload } from '../../common/middlewares/upload.middleware.js';
 import { registerUploadedFile } from '../kyc/kyc.service.js';
 import * as service from './requests.service.js';
+import * as workflow from './workflow.service.js';
 
 const actor = (req: { auth?: { id: number; publicId: string; accountType: string; permissions: Set<string> } }): service.Actor => {
   const a = req.auth;
@@ -68,6 +69,19 @@ requestsRouter.post('/:publicId/attachments', upload.single('file'), async (req,
   ok(res, { filePublicId, originalName: file.originalname, mimeType: file.mimetype }, undefined, 201);
 });
 
+/**
+ * DELETE /api/v1/requests/:publicId — suppression définitive d'un dossier par un
+ * agent du centre d'appels, confirmée par SON mot de passe (vérifié côté serveur).
+ */
+requestsRouter.delete(
+  '/:publicId',
+  requirePermission('request.view_all'),
+  validate(z.object({ password: z.string().min(1).max(128) })),
+  async (req, res) => {
+    ok(res, await service.deleteRequest(actor(req), req.params.publicId, req.body.password));
+  },
+);
+
 /** GET /api/v1/requests/:publicId/attachments/:filePublicId — lecture contrôlée. */
 requestsRouter.get('/:publicId/attachments/:filePublicId', async (req, res) => {
   const info = await service.getRequestAttachment(
@@ -97,10 +111,65 @@ requestsRouter.delete('/:publicId/history/:historyId', requirePermission('reques
   ok(res, await service.deleteRequestHistory(actor(req), req.params.publicId, historyId));
 });
 
-/** GET /api/v1/requests/:publicId — détail d'une demande */
+/** GET /api/v1/requests/:publicId — détail d'une demande (+ circuit de suivi) */
 requestsRouter.get('/:publicId', async (req, res) => {
-  ok(res, await service.getRequest(actor(req), req.params.publicId));
+  const a = actor(req);
+  const detail = await service.getRequest(a, req.params.publicId);
+  // Le suivi client s'appuie sur les étapes réellement enregistrées : le
+  // circuit est renvoyé avec le dossier afin d'afficher un avancement exact.
+  const flow = await workflow.getRequestWorkflow(a, req.params.publicId).catch(() => null);
+  ok(res, { ...detail, workflow: flow });
 });
+
+/** PATCH /api/v1/requests/:publicId — complétion du dossier par un agent habilité. */
+requestsRouter.patch(
+  '/:publicId',
+  validate(
+    z.object({
+      title: z.string().trim().min(4).max(160).optional(),
+      description: z.string().trim().min(10).max(5000).optional(),
+      location: z.string().trim().min(2).max(200).optional(),
+      budgetFcfa: z.number().int().positive().max(1_000_000_000).nullable().optional(),
+      contactPhone: z.string().regex(/^\+?[0-9]{8,15}$/).nullable().optional(),
+      desiredStartDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+      desiredEndDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+      constraintsText: z.string().max(1000).nullable().optional(),
+    }),
+  ),
+  async (req, res) => {
+    ok(res, await service.updateRequestDetails(actor(req), req.params.publicId, req.body));
+  },
+);
+
+/** GET /api/v1/requests/:publicId/workflow — circuit de validation et signatures. */
+requestsRouter.get('/:publicId/workflow', async (req, res) => {
+  ok(res, await workflow.getRequestWorkflow(actor(req), req.params.publicId));
+});
+
+/** POST /api/v1/requests/:publicId/workflow — transmission / validation signée. */
+requestsRouter.post(
+  '/:publicId/workflow',
+  validate(
+    z.object({
+      stage: z.enum(['agent_review', 'ops_review', 'finance_review']),
+      action: z.enum(['transmit', 'validate', 'reject', 'return', 'examine']),
+      note: z.string().trim().max(1000).optional(),
+      signatureName: z.string().trim().max(120).optional(),
+      signatureImage: z.string().max(400_000).optional(),
+    }),
+  ),
+  async (req, res) => {
+    ok(
+      res,
+      await workflow.submitWorkflowStep(actor(req), req.params.publicId, {
+        ...req.body,
+        actorRoles: Array.from(req.auth?.roles ?? []),
+      }),
+      undefined,
+      201,
+    );
+  },
+);
 
 /** PUT /api/v1/requests/:publicId/assign — affectation (§8.2) */
 requestsRouter.put(

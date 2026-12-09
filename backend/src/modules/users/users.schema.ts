@@ -2,7 +2,10 @@ import { z } from 'zod';
 
 export const listUsersQuerySchema = z.object({
   role: z.string().max(50).optional(),
-  status: z.enum(['active', 'suspended', 'pending_verification']).optional(),
+  /** « inactive » regroupe tous les comptes qui ne peuvent plus se connecter. */
+  status: z.enum(['active', 'inactive', 'suspended', 'pending_verification']).optional(),
+  /** Type de compte réel (client particulier, entreprise, vendeur, prestataire…). */
+  accountType: z.enum(['individual', 'company', 'vendeur', 'provider', 'internal']).optional(),
   search: z.string().max(120).optional(),
   /** « internal » : comptes internes uniquement ; « all » : tous les comptes. */
   scope: z.enum(['internal', 'all']).default('all'),
@@ -12,18 +15,22 @@ export const listUsersQuerySchema = z.object({
 
 export const createUserSchema = z.object({
   email: z.string().email().max(190),
+  /** Fonction de l'acteur interne (Actionnaire, Représentant, Travailleur ou PDG). */
+  fonction: z.enum(['Actionnaire', 'Représentant', 'Travailleur', 'PDG']).optional(),
   phone: z
     .string()
     .regex(/^\+?[0-9]{8,15}$/)
     .optional(),
   firstName: z.string().trim().min(2).max(100),
   lastName: z.string().trim().min(2).max(100),
+  /** Facultatif : sans valeur, un mot de passe provisoire est généré et envoyé. */
   password: z
     .string()
     .min(10)
     .max(128)
     .regex(/[A-Z]/)
-    .regex(/[0-9]/),
+    .regex(/[0-9]/)
+    .optional(),
   roles: z.array(z.string().max(50)).min(1).max(10),
 });
 
@@ -41,12 +48,28 @@ export const updateProfileSchema = z
     firstName: z.string().trim().min(2).max(100).optional(),
     lastName: z.string().trim().min(2).max(100).optional(),
     businessName: z.string().trim().min(2).max(160).optional(),
+    email: z.string().trim().email('Adresse e-mail invalide').max(190).optional(),
     phone: z
       .string()
       .trim()
       .regex(/^\+?[0-9]{8,15}$/, 'Numéro de téléphone invalide (8 à 15 chiffres, format international)')
       .optional(),
     theme: z.enum(['light', 'dark', 'system']).optional(),
+    /** Localisation du compte (5.1) : adresse, ville et zone/quartier. */
+    address: z.string().trim().min(3).max(255).optional(),
+    city: z.string().trim().min(2).max(80).optional(),
+    zone: z.string().trim().min(2).max(120).optional(),
+    /** Lien Google Maps de la localisation de l'adresse (facultatif). */
+    geolocation: z.string().trim().max(500).optional(),
+    /** Préférences d'accessibilité (enregistrées dans profile_details). */
+    accessibility: z
+      .object({
+        largeText: z.boolean().optional(),
+        highContrast: z.boolean().optional(),
+        reduceMotion: z.boolean().optional(),
+        underlineLinks: z.boolean().optional(),
+      })
+      .optional(),
   })
   .refine((v) => Object.keys(v).length > 0, { message: 'Aucune modification fournie' });
 
@@ -73,6 +96,12 @@ export const deleteUserSchema = z.object({
 
 /** Nomination d'un second administrateur (compte interne actif). */
 export const nominateAdminSchema = z.object({
+  reason: z.string().trim().min(3).max(500).optional(),
+});
+
+/** Transfert du rôle administrateur principal, confirmé par mot de passe. */
+export const transferAdminSchema = z.object({
+  password: z.string().min(1).max(128),
   reason: z.string().trim().min(3).max(500).optional(),
 });
 

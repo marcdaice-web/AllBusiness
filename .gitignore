@@ -57,3 +57,15 @@ tmp/**
 
 # macos
 .DS_Store
+
+# Images du projet à publier
+!Images/
+!Images/**/*.jpeg
+!Images_projet/
+!Images_projet/**/*.jpeg
+
+# Images du projet à publier
+!Images/
+!Images/**/*.jpeg
+!Images_projet/
+!Images_projet/**/*.jpeg

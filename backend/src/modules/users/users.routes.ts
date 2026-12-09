@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { authenticate } from '../../common/middlewares/authenticate.middleware.js';
 import { requirePermission } from '../../common/middlewares/authorize.middleware.js';
 import { validate } from '../../common/middlewares/validate.middleware.js';
-import { avatarUpload } from '../../common/middlewares/upload.middleware.js';
+import { avatarUpload, upload } from '../../common/middlewares/upload.middleware.js';
 import { ok } from '../../common/http.js';
 import { AppError } from '../../common/errors/app-error.js';
 import { registerUploadedFile } from '../kyc/kyc.service.js';
@@ -18,6 +18,7 @@ import {
   listUsersQuerySchema,
   nominateAdminSchema,
   resetUserPasswordSchema,
+  transferAdminSchema,
   updateProfileSchema,
   updateStatusSchema,
 } from './users.schema.js';
@@ -43,6 +44,24 @@ usersRouter.get(
     ok(res, await service.listUsers(actor(req), filters));
   },
 );
+
+/** GET /api/v1/users/call-center/clients — annuaire clients du centre d'appels (agents uniquement) */
+usersRouter.get('/call-center/clients', requirePermission('request.view_all'), async (req, res) => {
+  const roles = (req as unknown as { auth?: { roles?: Set<string> } }).auth?.roles;
+  const allowed = roles && ['agent_call', 'supervisor_call', 'ops_manager', 'admin'].some((r) => roles.has(r));
+  if (!allowed) throw AppError.forbidden('Annuaire clients réservé au centre d\'appels');
+  const a = actor(req);
+  const [particuliers, entreprises] = await Promise.all([
+    service.listUsers(a, { role: 'client', status: 'active', page: 1, pageSize: 200 }),
+    service.listUsers(a, { role: 'client_company', status: 'active', page: 1, pageSize: 200 }),
+  ]);
+  const items = [...particuliers.items, ...entreprises.items].sort((x, y) =>
+    `${x.lastName ?? ''} ${x.firstName ?? ''} ${x.businessName ?? ''}`.localeCompare(
+      `${y.lastName ?? ''} ${y.firstName ?? ''} ${y.businessName ?? ''}`,
+    ),
+  );
+  ok(res, { items, total: items.length, page: 1, pageSize: items.length });
+});
 
 /** POST /api/v1/users — création d'un compte interne */
 usersRouter.post('/', requirePermission('users.manage'), validate(createUserSchema), async (req, res) => {
@@ -82,6 +101,57 @@ usersRouter.delete('/me/avatar', async (req, res) => {
   ok(res, await service.removeAvatar(actor(req)));
 });
 
+/** DELETE /api/v1/users/me — suppression de son propre compte (client/entreprise/vendeur), confirmée par mot de passe. */
+usersRouter.delete('/me', validate(deleteUserSchema), async (req, res) => {
+  ok(res, await service.deleteOwnAccount(actor(req), (req.body as { password: string }).password));
+});
+
+/** GET /api/v1/users/me/documents — justificatifs du titulaire et leur statut. */
+usersRouter.get('/me/documents', async (req, res) => {
+  ok(res, await service.listOwnDocuments(actor(req)));
+});
+
+/** POST /api/v1/users/me/documents — dépôt ou remplacement d'un justificatif. */
+usersRouter.post('/me/documents', upload.single('file'), async (req, res) => {
+  const file = (req as unknown as { file?: { originalname: string; filename: string; mimetype: string; size: number } }).file;
+  if (!file) throw AppError.validation('Aucun fichier fourni (champ « file »)');
+  const documentType = String((req.body as { documentType?: string })?.documentType ?? '');
+  const allowed = ['identity_document', 'identity_document_recto', 'identity_document_verso', 'proof_of_address'];
+  if (!allowed.includes(documentType)) {
+    throw AppError.validation('Type de justificatif invalide');
+  }
+  ok(
+    res,
+    await service.addOwnDocument(
+      actor(req),
+      documentType as
+        | 'identity_document'
+        | 'identity_document_recto'
+        | 'identity_document_verso'
+        | 'proof_of_address',
+      file,
+    ),
+    undefined,
+    201,
+  );
+});
+
+/** GET /api/v1/users/me/documents/:publicId/file — consultation privée du justificatif. */
+usersRouter.get('/me/documents/:publicId/file', async (req, res) => {
+  const info = await service.getOwnDocumentFile(actor(req), req.params.publicId);
+  const fullPath = path.resolve(process.cwd(), process.env.STORAGE_DIR ?? './storage', info.path);
+  if (!fs.existsSync(fullPath)) throw AppError.notFound('Fichier introuvable');
+  res.setHeader('Content-Type', info.mime);
+  res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(info.name)}"`);
+  res.setHeader('Cache-Control', 'no-store');
+  res.sendFile(fullPath);
+});
+
+/** DELETE /api/v1/users/me/documents/:publicId — retrait d'un justificatif. */
+usersRouter.delete('/me/documents/:publicId', async (req, res) => {
+  ok(res, await service.removeOwnDocument(actor(req), req.params.publicId));
+});
+
 /** POST /api/v1/users/me/email/request — changement d'adresse : mot de passe + code au nouvel e-mail */
 usersRouter.post('/me/email/request', validate(emailChangeRequestSchema), async (req, res) => {
   ok(res, await service.requestEmailChange(actor(req), req.body));
@@ -98,6 +168,21 @@ usersRouter.get(
   requirePermission('users.manage'),
   async (req, res) => {
     ok(res, await service.getUserDetails(actor(req), req.params.publicId));
+  },
+);
+
+/** GET /api/v1/users/:publicId/documents/:documentPublicId/file — justificatif vérifié par l'admin. */
+usersRouter.get(
+  '/:publicId/documents/:documentPublicId/file',
+  requirePermission('users.manage'),
+  async (req, res) => {
+    const info = await service.getUserDocumentFile(req.params.publicId, req.params.documentPublicId);
+    const fullPath = path.resolve(process.cwd(), process.env.STORAGE_DIR ?? './storage', info.path);
+    if (!fs.existsSync(fullPath)) throw AppError.notFound('Fichier introuvable');
+    res.setHeader('Content-Type', info.mime);
+    res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(info.name)}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.sendFile(fullPath);
   },
 );
 
@@ -123,6 +208,19 @@ usersRouter.post(
   validate(nominateAdminSchema),
   async (req, res) => {
     ok(res, await service.nominateAdmin(actor(req), req.params.publicId, req.body.reason));
+  },
+);
+
+/** POST /api/v1/users/:publicId/transfer-admin — transfert du rôle administrateur principal. */
+usersRouter.post(
+  '/:publicId/transfer-admin',
+  requirePermission('users.manage'),
+  validate(transferAdminSchema),
+  async (req, res) => {
+    ok(
+      res,
+      await service.transferAdmin(actor(req), req.params.publicId, req.body.password, req.body.reason),
+    );
   },
 );
 

@@ -5,12 +5,14 @@ import { requirePermission } from '../../common/middlewares/authorize.middleware
 import { validate } from '../../common/middlewares/validate.middleware.js';
 import { ok } from '../../common/http.js';
 import { AppError } from '../../common/errors/app-error.js';
+import { verifyPassword } from '../../common/utils/security.js';
 import { query, queryOne, withTransaction, type PoolConnection } from '../../config/database.js';
 import { audit } from '../../common/utils/audit.js';
 import { ensureUnique, nextInternalReference } from '../../common/utils/reference-generator.js';
 import { issueReceipt } from '../receipts/receipts.service.js';
 import { chartAccountByUsage, createJournalEntry, treasuryForMethod } from '../finance/finance.service.js';
 import { notify } from '../../common/utils/notifications.js';
+import { getJson, updateSetting } from '../../common/utils/settings.js';
 
 /**
  * module PUBLICITÉ / « Espace promotion » (document « Réajustement et amélioration »).
@@ -24,12 +26,33 @@ import { notify } from '../../common/utils/notifications.js';
  * démonstration, comme le prévoit la consigne du 03/11.
  */
 
-/** Tarification figée (mêmes montants que la grille affichée côté interface). */
-const PRICING: Record<1 | 7 | 30, { amountFcfa: number; label: string }> = {
-  1: { amountFcfa: 2_000, label: 'Affichage  1 jour' },
-  7: { amountFcfa: 10_000, label: 'Affichage  7 jours' },
-  30: { amountFcfa: 30_000, label: 'Affichage  30 jours' },
-};
+/** Grille par défaut — modifiable par l'administrateur (paramètre `ads.pricing`). */
+export interface AdPricingOption {
+  days: number;
+  amountFcfa: number;
+  label: string;
+}
+
+export const DEFAULT_AD_PRICING: AdPricingOption[] = [
+  { days: 1, amountFcfa: 2_000, label: '1 jour' },
+  { days: 7, amountFcfa: 10_000, label: '1 semaine' },
+  { days: 14, amountFcfa: 18_000, label: '2 semaines' },
+  { days: 30, amountFcfa: 30_000, label: '1 mois' },
+];
+
+/** Grille active : lue dans les paramètres, avec repli sur la grille par défaut. */
+async function adPricing(): Promise<AdPricingOption[]> {
+  const saved = await getJson<AdPricingOption[]>('ads.pricing', DEFAULT_AD_PRICING);
+  const clean = (Array.isArray(saved) ? saved : [])
+    .filter((o) => o && Number.isFinite(Number(o.days)) && Number(o.days) >= 1 && Number(o.days) <= 365)
+    .map((o) => ({
+      days: Number(o.days),
+      amountFcfa: Math.round(Number(o.amountFcfa)),
+      label: String(o.label ?? `Affichage ${o.days} jours`).slice(0, 120),
+    }))
+    .filter((o) => Number.isFinite(o.amountFcfa) && o.amountFcfa > 0);
+  return clean.length > 0 ? clean : DEFAULT_AD_PRICING;
+}
 
 const createSchema = z.object({
   title: z.string().trim().min(3, 'Le titre est requis (3 caractères minimum)').max(160),
@@ -37,7 +60,7 @@ const createSchema = z.object({
   adType: z.enum(['banner', 'featured', 'targeted']).default('banner'),
   /** Secteur visé (libellé du catalogue) pour une publicité ciblée. */
   targetSector: z.string().trim().max(120).optional(),
-  durationDays: z.union([z.literal(1), z.literal(7), z.literal(30)]),
+  durationDays: z.coerce.number().int().min(1).max(365),
 });
 
 const paySchema = z.object({
@@ -356,7 +379,10 @@ adsRouter.post(
       throw AppError.validation("Indiquez le secteur visé pour une publicité ciblée");
     }
 
-    const pricing = PRICING[body.durationDays];
+    const pricing = (await adPricing()).find((o) => o.days === body.durationDays);
+    if (!pricing) {
+      throw AppError.validation('Durée non proposée dans la grille tarifaire actuelle');
+    }
     const publicId = await ensureUnique('ads', 'AD');
     let reference: string;
     try {
@@ -579,6 +605,216 @@ adsRouter.post(
       publicId: req.params.publicId,
       status: body.action === 'approve' ? 'published' : 'rejected',
     });
+  },
+);
+
+/** GET /api/v1/ads/pricing — grille tarifaire active (vendeur, admin). */
+adsRouter.get('/pricing', authenticate, async (_req, res) => {
+  ok(res, { options: await adPricing() });
+});
+
+const pricingSchema = z.object({
+  options: z
+    .array(
+      z.object({
+        days: z.coerce.number().int().min(1).max(365),
+        amountFcfa: z.coerce.number().int().positive().max(100_000_000),
+        label: z.string().trim().min(1).max(120),
+      }),
+    )
+    .min(1)
+    .max(6),
+});
+
+/** PUT /api/v1/ads/pricing — l'administrateur définit tarifs et durées de diffusion. */
+adsRouter.put(
+  '/pricing',
+  authenticate,
+  requirePermission('ad.review'),
+  validate(pricingSchema),
+  async (req, res) => {
+    const auth = req.auth!;
+    const options = (req.body as z.infer<typeof pricingSchema>).options;
+    const days = new Set(options.map((o) => o.days));
+    if (days.size !== options.length) {
+      throw AppError.validation('Deux formules ne peuvent pas avoir la même durée');
+    }
+    await updateSetting('ads.pricing', JSON.stringify(options), { id: auth.id, publicId: auth.publicId });
+    await audit({
+      actorId: auth.id,
+      actorLabel: auth.publicId,
+      action: 'ad.pricing_updated',
+      entityType: 'setting',
+      entityId: 'ads.pricing',
+      context: { options },
+    });
+    ok(res, { options });
+  },
+);
+
+/* ------------------------------------------------------------------ *
+ * GESTION ADMINISTRATEUR PRINCIPAL (« Gestion des publicités »)      *
+ * L'admin crée, modifie, supprime et pilote l'affichage des publicités *
+ * de la page de présentation, sans passer par le parcours payant.     *
+ * ------------------------------------------------------------------ */
+
+const adminAdSchema = z.object({
+  title: z.string().trim().min(3, 'Le titre est requis (3 caractères minimum)').max(160),
+  message: z.string().trim().min(5, 'Le message publicitaire est requis').max(1000),
+  adType: z.enum(['banner', 'featured', 'targeted']).default('banner'),
+  targetSector: z.string().trim().max(120).optional(),
+  durationDays: z.coerce.number().int().min(1).max(365).default(7),
+  ownerPublicId: z.string().trim().max(40).optional(),
+});
+
+const adminAdUpdateSchema = adminAdSchema.partial().extend({ visible: z.boolean().optional() });
+
+/** POST /api/v1/ads/admin — création directe d'une publicité par l'administrateur. */
+adsRouter.post(
+  '/admin',
+  authenticate,
+  requirePermission('ad.review'),
+  validate(adminAdSchema),
+  async (req, res) => {
+    const auth = req.auth!;
+    const body = req.body as z.infer<typeof adminAdSchema>;
+    if (body.adType === 'targeted' && !body.targetSector?.trim()) {
+      throw AppError.validation('Indiquez le secteur visé pour une publicité ciblée');
+    }
+
+    let ownerId = auth.id;
+    if (body.ownerPublicId) {
+      const owner = await queryOne<{ id: number }>('SELECT id FROM users WHERE public_id = ?', [body.ownerPublicId]);
+      if (!owner) throw AppError.validation('Annonceur introuvable');
+      ownerId = owner.id;
+    }
+
+    const publicId = await ensureUnique('ads', 'AD');
+    let reference: string;
+    try {
+      reference = await nextInternalReference('PUB');
+    } catch {
+      reference = `PUB-${new Date().getFullYear()}-${String(publicId).padStart(5, '0')}`;
+    }
+
+    await query(
+      `INSERT INTO ads
+        (public_id, reference, owner_user_id, title, message, ad_type, target_sector,
+         duration_days, amount_fcfa, status, starts_at, ends_at, reviewed_by, reviewed_at, paid_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 'published', NOW(), DATE_ADD(NOW(), INTERVAL ? DAY), ?, NOW(), NOW())`,
+      [
+        publicId,
+        reference,
+        ownerId,
+        body.title,
+        body.message,
+        body.adType,
+        body.adType === 'targeted' ? body.targetSector!.trim() : null,
+        body.durationDays,
+        body.durationDays,
+        auth.id,
+      ],
+    );
+
+    await audit({
+      actorId: auth.id,
+      actorLabel: auth.publicId,
+      action: 'ad.published',
+      entityType: 'ad',
+      entityId: publicId,
+      context: { reference, title: body.title, adminCreated: true },
+    });
+    ok(res, { publicId, reference, status: 'published' }, undefined, 201);
+  },
+);
+
+/** PUT /api/v1/ads/:publicId — modification / pilotage de l'affichage (admin). */
+adsRouter.put(
+  '/:publicId',
+  authenticate,
+  requirePermission('ad.review'),
+  validate(adminAdUpdateSchema),
+  async (req, res) => {
+    const auth = req.auth!;
+    const body = req.body as z.infer<typeof adminAdUpdateSchema>;
+    const ad = await queryOne<{ id: number; reference: string; status: string; title: string; duration_days: number }>(
+      'SELECT id, reference, status, title, duration_days FROM ads WHERE public_id = ?',
+      [req.params.publicId],
+    );
+    if (!ad) throw AppError.notFound('Publicité introuvable');
+    if (body.adType === 'targeted' && body.targetSector !== undefined && !body.targetSector?.trim()) {
+      throw AppError.validation('Indiquez le secteur visé pour une publicité ciblée');
+    }
+
+    const sets: string[] = [];
+    const params: unknown[] = [];
+    if (body.title !== undefined) { sets.push('title = ?'); params.push(body.title); }
+    if (body.message !== undefined) { sets.push('message = ?'); params.push(body.message); }
+    if (body.adType !== undefined) { sets.push('ad_type = ?'); params.push(body.adType); }
+    if (body.adType !== undefined || body.targetSector !== undefined) {
+      sets.push('target_sector = ?');
+      params.push(body.adType === 'targeted' ? body.targetSector?.trim() || null : null);
+    }
+    if (body.durationDays !== undefined) {
+      sets.push('duration_days = ?');
+      params.push(body.durationDays);
+      if (ad.status === 'published' && body.visible === undefined) {
+        sets.push('ends_at = DATE_ADD(NOW(), INTERVAL ? DAY)');
+        params.push(body.durationDays);
+      }
+    }
+    if (body.visible !== undefined) {
+      if (body.visible) {
+        sets.push('status = ?', 'starts_at = NOW()', 'ends_at = DATE_ADD(NOW(), INTERVAL ? DAY)', 'reject_reason = NULL');
+        params.push('published', body.durationDays ?? ad.duration_days);
+      } else {
+        sets.push('status = ?', 'ends_at = NOW()');
+        params.push('expired');
+      }
+    }
+    if (sets.length === 0) return ok(res, { publicId: req.params.publicId, updated: false });
+
+    params.push(ad.id);
+    await query(`UPDATE ads SET ${sets.join(', ')} WHERE id = ?`, params);
+    await audit({
+      actorId: auth.id,
+      actorLabel: auth.publicId,
+      action: 'ad.updated',
+      entityType: 'ad',
+      entityId: req.params.publicId,
+      context: { reference: ad.reference, changes: body },
+    });
+    ok(res, { publicId: req.params.publicId, updated: true });
+  },
+);
+
+/** DELETE /api/v1/ads/:publicId — suppression définitive (admin). */
+adsRouter.delete(
+  '/:publicId',
+  authenticate,
+  requirePermission('ad.review'),
+  async (req, res) => {
+    const auth = req.auth!;
+    const admin = await queryOne<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = ?', [auth.id]);
+    const password = String((req.body as { password?: string })?.password ?? '');
+    if (!admin || !(await verifyPassword(password, admin.password_hash))) {
+      throw AppError.forbidden('Mot de passe administrateur incorrect');
+    }
+    const ad = await queryOne<{ id: number; reference: string; title: string }>(
+      'SELECT id, reference, title FROM ads WHERE public_id = ?',
+      [req.params.publicId],
+    );
+    if (!ad) throw AppError.notFound('Publicité introuvable');
+    await query('DELETE FROM ads WHERE id = ?', [ad.id]);
+    await audit({
+      actorId: auth.id,
+      actorLabel: auth.publicId,
+      action: 'ad.deleted',
+      entityType: 'ad',
+      entityId: req.params.publicId,
+      context: { reference: ad.reference, title: ad.title },
+    });
+    ok(res, { deleted: true });
   },
 );
 

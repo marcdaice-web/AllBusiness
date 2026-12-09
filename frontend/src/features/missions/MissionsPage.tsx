@@ -5,12 +5,13 @@ import { Link } from 'react-router-dom';
 import { ApiError } from '../../api/client';
 import { missionsApi, providersApi, requestsApi, type MissionDetail, type RequestItem } from '../../api/endpoints';
 import { useAuth } from '../../auth/AuthContext';
+import { ProviderMissionsPage } from '../prestataire/ProviderMissionsPage';
 import { Alert, Badge, Button, DataTable, Empty, Input, Modal, PageHeader, Spinner } from '../../components/ui';
 import { ExportActions } from '../../components/ui/ExportActions';
 import { statusLabel, formatFcfa } from '../../common/format';
 
 export function MissionsPage() {
-  const { permissions } = useAuth();
+  const { permissions, roles } = useAuth();
   const mayCreateOrder = permissions.includes('mission.create_order');
   const [items, setItems] = useState<MissionDetail[]>([]);
   const [error, setError] = useState('');
@@ -83,6 +84,7 @@ export function MissionsPage() {
     }
   };
 
+  if (roles.includes('provider')) return <ProviderMissionsPage />;
   if (loading) return <Spinner label="Chargement des missions…" />;
 
   return (

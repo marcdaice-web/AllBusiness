@@ -30,6 +30,7 @@ import {
   formatFcfa,
   labelFor,
 } from './client-ui';
+import { dateRangeError, todayInputDate } from '../../common/format';
 
 interface FormState {
   title: string;
@@ -168,9 +169,9 @@ export function ClientRequestsPage() {
     if (params.get('nouvelle') === '1') navigate('/espace-client/demandes', { replace: true });
   };
 
-  const dateError = form.startDate && form.endDate && form.endDate < form.startDate
-    ? 'La date de fin doit être postérieure à la date de début.'
-    : '';
+  // Nouvelles demandes : dates futures et fin strictement postérieure au début.
+  const dateError = dateRangeError(form.startDate, form.endDate, { label: 'demande' });
+  const today = todayInputDate();
 
   const stepOneValid =
     form.title.trim().length >= 4 &&
@@ -227,7 +228,7 @@ export function ClientRequestsPage() {
         eyebrow="Dossiers"
         title="Mes demandes"
         subtitle="Créez une demande, joignez vos pièces et suivez chaque étape du traitement par l'agent responsable."
-        actions={<button type="button" className="cp-btn cp-btn--primary" onClick={() => { setStep(1); setCreating(true); }}><PlusCircle size={16} /> Nouvelle demande</button>}
+        actions={<button type="button" className="cp-btn cp-btn--white" onClick={() => { setStep(1); setCreating(true); }}><PlusCircle size={16} /> Nouvelle demande</button>}
       />
 
       {error ? <CAlert kind="error">{error}</CAlert> : null}
@@ -397,11 +398,11 @@ export function ClientRequestsPage() {
               <div className="cp-form-grid">
                 <label className="cp-field">
                   <span>Début souhaité</span>
-                  <input type="date" className="cp-input" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
+                  <input type="date" className="cp-input" min={today} value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
                 </label>
                 <label className="cp-field">
                   <span>Fin souhaitée</span>
-                  <input type="date" className="cp-input" value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
+                  <input type="date" className="cp-input" min={today} value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
                 </label>
                 <label className="cp-field">
                   <span>Budget indicatif (FCFA)</span>

@@ -3,6 +3,7 @@
 // suspendues) avec recherche, filtres statut/prestataire/période et actions
 // opérationnelles : progression, rapports, contact prestataire, incidents.
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useAutoDismiss } from '../../common/hooks/useAutoDismiss';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -80,7 +81,9 @@ export function OpsSupervisionPage() {
   const [section, setSection] = useState<Section>('autorisees');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  useAutoDismiss(error, setError);
   const [notice, setNotice] = useState('');
+  useAutoDismiss(notice, setNotice);
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');

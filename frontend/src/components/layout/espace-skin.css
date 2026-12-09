@@ -134,6 +134,12 @@
 .client-app table thead tr { border-bottom: 1px solid var(--line); }
 .client-app table tfoot th { background: var(--surface2); border-bottom: 0; }
 
+/* Sur mobile, chaque ligne devient une carte : la largeur minimale du tableau
+   repoussait les valeurs hors de l'écran, ne laissant que les libellés. */
+@media (max-width: 680px) {
+  .client-app .data-table { min-width: 0; }
+}
+
 /* ---------- Hartlage secondaire (all espaces) : tableaux existants ---------- */
 .client-app .table-wrap { box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); }
 .client-app table th { white-space: nowrap; }

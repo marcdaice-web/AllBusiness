@@ -3,6 +3,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { createHmac } from 'node:crypto';
+import { inflateSync } from 'node:zlib';
 import { createApp } from '../backend/src/app.js';
 import { pool } from '../backend/src/config/database.js';
 import { setupTestDatabase, teardownTestDatabase } from './setup.js';
@@ -13,6 +14,35 @@ const DEV_PWD = 'allbusiness';
 
 /** Jetons mémorisés : une seule connexion par acteur (limite de débit respectée). */
 const tokens: Record<string, string> = {};
+
+/** PNG 1×1 valide : tracé de signature minimal pour vérifier l'incorporation PDF. */
+const TINY_PNG =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAAAyCAYAAADbYdBlAAABaklEQVR4nO3SQW7DMBBDUV+kV+r5exsHRZBFYbSxLNWfM+TibZNPj7Z937cICh4Q3vCA8IYHhDc8ILzhAeENDwhveEB4wwPCGx4Q3vCA8IYHhDc8oLqPz6/9LLpVER5QzciDy2N8Dw+oYNWjy2M8wgOUrX48eYhHeICiOx5JHuITHqCEehDODxEPUKHwABwfIh5AUzy400PEA5SOTDdVbJyFB+Sw/XpH4AE55PV+umcFPCDHm9tRecu3rfoAt4P9tovuuWrrMKL7kc7uq7ix5ZE6HGZmL90zot3BuuyY3V1le5vjVT2A+3coP6Bab77JT6VHVGjM9/nb8ACFEYpNyhS/16vj8gBihEJDVao3LDFC5eN1oHbDpT+2csgd/+FM5Yb/9gejY1b+VtS54W0jZtBHckDdUHYIfRBnd95QZgz90YO5IT4uvOEB4Q0PCG94QHjDA8IbHhDe8IDwhgeENzwgvOEB4Q0PCG8PTzcJBS6Sd7YAAAAASUVORK5CYII=';
+
+/** Décompresse les flux du PDF et décode les chaînes hexadécimales du texte. */
+function pdfText(buffer: Buffer): string {
+  const raw = buffer.toString('latin1');
+  const content = [...raw.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)]
+    .map((match) => {
+      try {
+        return inflateSync(Buffer.from(match[1], 'latin1')).toString('latin1');
+      } catch {
+        return '';
+      }
+    })
+    .join('\n');
+  // PDFKit encode les textes en chaînes hexadécimales dans les opérateurs TJ.
+  return [...content.matchAll(/<([0-9A-Fa-f]+)>/g)]
+    .map((match) => Buffer.from(match[1], 'hex').toString('latin1'))
+    .join('');
+}
+
+function futureDate(offsetDays: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() + offsetDays);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
 async function login(identifier: string): Promise<string> {
   const res = await request(app).post(`${API}/auth/login`).send({ identifier, password: DEV_PWD });
   expect(res.status, `login ${identifier}: ${JSON.stringify(res.body)}`).toBe(200);
@@ -59,7 +89,7 @@ describe('1. Santé, authentification et OTP', () => {
     expect(res.body.data.databaseName).toBe('all_business_test');
   });
 
-  it('inscription + OTP canal log — le code est vérifiable (§5.1)', async () => {
+  it('inscription sans OTP — le compte est activé directement (§5.1)', async () => {
     // Un prestataire est lié à son secteur dès l'inscription (§7.2) : le schéma l'exige.
     const [catRows] = await pool.query(
       'SELECT id FROM service_categories WHERE status = ? ORDER BY id LIMIT 1',
@@ -89,20 +119,7 @@ describe('1. Santé, authentification et OTP', () => {
     expect(res.status).toBe(201);
     newProviderPublicId = res.body.data.publicId;
 
-    // Canal « log » : le code atterrit dans notifications (jamais en clair dans la réponse).
-    const [rows] = await pool.query(
-      `SELECT n.body FROM notifications n JOIN users u ON u.id = n.user_id
-       WHERE u.public_id = ? AND n.event = 'otp.email_verify' ORDER BY n.id DESC LIMIT 1`,
-      [newProviderPublicId],
-    );
-    const code = String((rows as { body: string }[])[0]?.body ?? '').match(/\b(\d{6})\b/)?.[1];
-    expect(code).toBeTruthy();
-
-    const verify = await request(app)
-      .post(`${API}/auth/verify-otp`)
-      .send({ identifier: 'presta.test@example.com', code, purpose: 'email_verify' });
-    expect(verify.status).toBe(200);
-
+    // OTP supprimé : le compte est créé et activé directement, sans code de vérification.
     const loginRes = await request(app)
       .post(`${API}/auth/login`)
       .send({ identifier: 'presta.test@example.com', password: 'MotDePasse2026' });
@@ -299,6 +316,76 @@ describe('2. Permissions et propriété des données (R8)', () => {
 });
 
 /* ------------------------------------------------------------------ */
+describe('2bis. Gestion des dates (futur, ordre, historique légitime)', () => {
+  it('refuse une date de début passée avec un message explicite', async () => {
+    const res = await request(app)
+      .post(`${API}/requests`)
+      .set(as('client'))
+      .send({
+        title: 'Demande avec date passée',
+        description: 'Cette demande doit être refusée par la validation des dates.',
+        location: 'Brazzaville — Centre',
+        desiredStartDate: '2000-01-01',
+        desiredEndDate: futureDate(5),
+      });
+    expect(res.status).toBe(422);
+    expect(JSON.stringify(res.body)).toContain('date de début');
+    expect(JSON.stringify(res.body)).toContain("aujourd'hui ou une date future");
+  });
+
+  it('refuse une date de fin antérieure ou égale au début', async () => {
+    const res = await request(app)
+      .post(`${API}/requests`)
+      .set(as('client'))
+      .send({
+        title: 'Demande avec dates incohérentes',
+        description: 'La date de fin doit être strictement postérieure au début.',
+        location: 'Brazzaville — Centre',
+        desiredStartDate: futureDate(5),
+        desiredEndDate: futureDate(5),
+      });
+    expect(res.status).toBe(422);
+    expect(JSON.stringify(res.body)).toContain('strictement postérieure');
+  });
+
+  it('accepte des dates futures cohérentes puis préserve des dates historiques inchangées', async () => {
+    const created = await request(app)
+      .post(`${API}/requests`)
+      .set(as('client'))
+      .send({
+        title: 'Demande avec dates valides',
+        description: 'Cette demande vérifie la conservation des dates historiques.',
+        location: 'Brazzaville — Centre',
+        desiredStartDate: futureDate(5),
+        desiredEndDate: futureDate(8),
+      });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    const publicId = created.body.data.publicId;
+
+    // Dossier historique légitime : dates passées déjà enregistrées.
+    await pool.execute(
+      'UPDATE service_requests SET desired_start_date = ?, desired_end_date = ? WHERE public_id = ?',
+      ['2020-01-01', '2020-02-01', publicId],
+    );
+
+    // Une mise à jour qui renvoie les mêmes dates ne doit pas les rejeter.
+    const unchanged = await request(app)
+      .patch(`${API}/requests/${publicId}`)
+      .set(as('ops'))
+      .send({ desiredStartDate: '2020-01-01', desiredEndDate: '2020-02-01', title: 'Demande historique conservée' });
+    expect(unchanged.status, JSON.stringify(unchanged.body)).toBe(200);
+
+    // En revanche, une nouvelle date passée est refusée.
+    const changed = await request(app)
+      .patch(`${API}/requests/${publicId}`)
+      .set(as('ops'))
+      .send({ desiredStartDate: '2020-01-02' });
+    expect(changed.status).toBe(422);
+    expect(JSON.stringify(changed.body)).toContain('date de début');
+  });
+});
+
+/* ------------------------------------------------------------------ */
 describe('3. KYC et règle R1 (éligibilité prestataire)', () => {
   it('R1 : une mission est refusée pour un prestataire sans KYC validé', async () => {
     // Le nouveau prestataire a un profil actif mais aucun dossier KYC validé.
@@ -358,11 +445,68 @@ describe('3. KYC et règle R1 (éligibilité prestataire)', () => {
       expect(noReason.status).toBe(422);
     }
   });
+
+  it('R1 : un KYC rejeté bloque l attribution d une mission par appel direct à l API, sans rien créer', async () => {
+    // Nouvelle soumission puis rejet explicite : le dernier dossier n est plus validé.
+    const submit = await request(app)
+      .post(`${API}/kyc/submit`)
+      .set({ Authorization: `Bearer ${newProviderToken}` })
+      .send({ accountType: 'provider' });
+    expect([201, 409]).toContain(submit.status);
+
+    const queue = await request(app).get(`${API}/kyc/queue?status=pending`).set(as('kyc'));
+    expect(queue.status).toBe(200);
+    const mine = queue.body.data.items.find((i: { user_public_id: string }) => i.user_public_id === newProviderPublicId);
+    if (mine) {
+      const reject = await request(app)
+        .post(`${API}/kyc/cases/${mine.public_id}/decision`)
+        .set(as('kyc'))
+        .send({ decision: 'rejected', reason: 'Documents illisibles (vérification de la règle R1)' });
+      expect(reject.status).toBe(200);
+    }
+
+    const countMissions = async (): Promise<number> => {
+      const [rows] = await pool.query(
+        `SELECT COUNT(*) AS n FROM missions m JOIN users u ON u.id = m.provider_user_id WHERE u.public_id = ?`,
+        [newProviderPublicId],
+      );
+      return Number((rows as { n: number }[])[0]?.n ?? 0);
+    };
+
+    expect(await countMissions()).toBe(0);
+
+    // Appel DIRECT à l API, sans passer par l interface : le serveur doit refuser.
+    const res = await request(app)
+      .post(`${API}/missions`)
+      .set(as('ops'))
+      .send({ requestPublicId, providerPublicId: newProviderPublicId, amount: 90000 });
+    expect(res.status).toBe(403);
+    expect(res.body.error.message).toMatch(/KYC/i);
+    expect(JSON.stringify(res.body.error.details ?? {})).toMatch(/KYC/i);
+
+    // Aucune mission n a été persistée par la tentative.
+    expect(await countMissions()).toBe(0);
+  });
 });
 
 /* ------------------------------------------------------------------ */
 describe('4. Mission complète : ordre, acompte (R2), exécution, clôture', () => {
   it('création de mission — commission figée 5 % (R3) + échéancier (R2)', async () => {
+    // Dates nouvelles : début futur et fin strictement postérieure au début.
+    const past = await request(app)
+      .post(`${API}/missions`)
+      .set(as('ops'))
+      .send({ requestPublicId, providerPublicId: 'U-DEV-PROV', amount: 200000, startDate: '2000-01-01', endDate: futureDate(3) });
+    expect(past.status).toBe(422);
+    expect(JSON.stringify(past.body)).toContain('date de début');
+
+    const inverted = await request(app)
+      .post(`${API}/missions`)
+      .set(as('ops'))
+      .send({ requestPublicId, providerPublicId: 'U-DEV-PROV', amount: 200000, startDate: futureDate(5), endDate: futureDate(5) });
+    expect(inverted.status).toBe(422);
+    expect(JSON.stringify(inverted.body)).toContain('strictement postérieure');
+
     const res = await request(app)
       .post(`${API}/missions`)
       .set(as('ops'))
@@ -388,13 +532,13 @@ describe('4. Mission complète : ordre, acompte (R2), exécution, clôture', () 
     const sent = await request(app)
       .post(`${API}/missions/${missionPublicId}/send-order`)
       .set(as('ops'))
-      .send({ signatureName: 'Responsable des opérations' });
+      .send({ signatureName: 'Agent Appel Test' });
     expect(sent.status).toBe(200);
 
     const accepted = await request(app)
       .post(`${API}/missions/${missionPublicId}/respond`)
       .set(as('prov'))
-      .send({ decision: 'accept', signatureName: 'Prestataire Démo' });
+      .send({ decision: 'accept', signatureName: 'Prestataire Démo', signatureImage: TINY_PNG });
     expect(accepted.status).toBe(200);
     expect(accepted.body.data.status).toBe('deposit_pending');
   });
@@ -431,6 +575,49 @@ describe('4. Mission complète : ordre, acompte (R2), exécution, clôture', () 
 
     const detail = await request(app).get(`${API}/missions/${missionPublicId}`).set(as('ops'));
     expect(detail.body.data.status).toBe('accepted');
+
+    // Circuit de signature : v�rification, signature des op�rations puis validation financi�re.
+    const verify = await request(app).post(`${API}/missions/${missionPublicId}/order/verify`).set(as('ops'));
+    expect(verify.status).toBe(200);
+    const opsSign = await request(app)
+      .post(`${API}/missions/${missionPublicId}/order/ops-sign`)
+      .set(as('ops'))
+      .send({ signatureName: 'Jean Dupont', signatureImage: TINY_PNG });
+    expect(opsSign.status).toBe(200);
+    const financeValidate = await request(app)
+      .post(`${API}/missions/${missionPublicId}/order/finance-validate`)
+      .set(as('val'))
+      .send({ decision: 'approve', signatureName: 'Responsable financier' });
+    expect(financeValidate.status).toBe(200);
+  });
+
+  it('PDF de l ordre : signatures réelles (noms saisis + tracés) incorporées', async () => {
+    const detail = await request(app).get(`${API}/missions/${missionPublicId}`).set(as('ops'));
+    expect(detail.status).toBe(200);
+    const order = detail.body.data.orders[detail.body.data.orders.length - 1];
+    expect(order.agentSignerName).toBe('Agent Appel Test');
+    expect(order.providerSignerName).toBe('Prestataire Démo');
+    expect(order.providerSignatureImage).toMatch(/^data:image\/png;base64,/);
+    expect(order.opsSignerName).toBe('Jean Dupont');
+    expect(order.opsSignatureImage).toMatch(/^data:image\/png;base64,/);
+
+    const pdf = await request(app).get(`${API}/missions/${missionPublicId}/order.pdf`).set(as('ops'));
+    expect(pdf.status, JSON.stringify(pdf.body)).toBe(200);
+    expect(pdf.headers['content-type']).toContain('application/pdf');
+    expect(pdf.body.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+
+    // Les tracés sont réellement intégrés comme images dans le document.
+    const raw = pdf.body.toString('latin1');
+    const images = raw.match(/\/Subtype\s*\/Image/g) ?? [];
+    expect(images.length).toBeGreaterThanOrEqual(2);
+
+    // Les noms saisis apparaissent dans le contenu imprimé, jamais remplacés
+    // par la mention « Ordre envoyé » (qui désigne une transmission).
+    const content = pdfText(pdf.body);
+    expect(content).toContain('Agent Appel Test');
+    expect(content).toContain('Prestataire Démo');
+    expect(content).toContain('Jean Dupont');
+    expect(content).not.toContain('Ordre envoyé');
   });
 
   it('démarrage, preuves, fin et confirmation client (§8.6–8.7)', async () => {
@@ -785,6 +972,42 @@ describe('6. Reversements, finance et trésorerie', () => {
       .send({ accountCode: 'CASH', observedBalance: cash.balance + 1500, observations: 'Écart de caisse à expliquer' });
     expect(res.status).toBe(201);
     expect(res.body.data.difference).toBe(1500);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+describe('6bis. Paiements clients : deux numéros officiels et modèle de reçu', () => {
+  it('enregistre deux numéros distincts et refuse des numéros identiques', async () => {
+    const saved = await request(app)
+      .put(`${API}/payments/instructions`)
+      .set(as('fin'))
+      .send({
+        mtnMoneyNumber: '+242 05 000 00 01',
+        airtelMoneyNumber: '+242 06 000 00 02',
+        instructions: 'Payez à l un des deux numéros officiels, puis transmettez la preuve.',
+      });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect(saved.body.data.mtnMoneyNumber).toBe('+242 05 000 00 01');
+    expect(saved.body.data.airtelMoneyNumber).toBe('+242 06 000 00 02');
+
+    const identical = await request(app)
+      .put(`${API}/payments/instructions`)
+      .set(as('fin'))
+      .send({ mtnMoneyNumber: '+242 06 000 00 02', airtelMoneyNumber: '+242 06 000 00 02' });
+    expect(identical.status).toBe(422);
+    expect(JSON.stringify(identical.body)).toContain('distincts');
+  });
+
+  it('modèle de reçu : PDF réel, QR code et téléchargement disponibles', async () => {
+    const res = await request(app).get(`${API}/receipts/model/pdf`).set(as('fin'));
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toContain('application/pdf');
+    expect(res.headers['content-disposition']).toContain('modele-recu-all-business.pdf');
+    expect(res.body.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+    // Le QR code de vérification est une image réellement incorporée.
+    expect((res.body.toString('latin1').match(/\/Subtype\s*\/Image/g) ?? []).length).toBeGreaterThanOrEqual(1);
+    // Le document est bien identifié comme modèle, jamais comme un reçu émis.
+    expect(pdfText(res.body)).toContain('MODÈLE DE REÇU');
   });
 });
 

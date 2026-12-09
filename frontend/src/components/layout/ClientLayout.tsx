@@ -4,13 +4,15 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { navForRoles } from '../../app/navigation';
 import { notificationsApi, type NotificationItem } from '../../api/endpoints';
+import { NotificationList } from '../notifications/NotificationList';
+import '../notifications/notification-list.css';
 import { useAvatarUrl } from '../../common/hooks/useAvatarUrl';
 import { formatDateTime } from '../../common/format';
 import { getStoredTheme, storeTheme, type ThemeChoice } from '../../styles/theme';
 import {
-  AlertTriangle, Bell, ClipboardList, CreditCard, FileText, History, LayoutDashboard,
+  AlertTriangle, Bell, ClipboardList, CreditCard, FileText, History, LayoutDashboard, LogOut,
   Megaphone, MessageSquare, Package, Receipt, Search, Settings, ShieldCheck, ShoppingBag,
-  ShoppingCart, Store, Truck, User, Wallet,
+  ShoppingCart, Store, Truck, User, Users, Wallet, X,
 } from 'lucide-react';
 import './client-layout.css';
 import './espace-skin.css';
@@ -41,6 +43,8 @@ function iconFor(label: string, to: string) {
   if (l.includes('message')) return <MessageSquare />;
   if (l.includes('réclam') || l.includes('assistance') || l.includes('notification')) return <AlertTriangle />;
   if (l.includes('historique')) return <History />;
+  if (l.includes('compte') || l.includes('utilisateur')) return <Users />;
+  if (l.includes('secteur') || l.includes('sous-secteur')) return <Package />;
   if (l.includes('profil') || l.includes('entreprise')) return <User />;
   if (l.includes('paramètre') || l.includes('réglage')) return <Settings />;
   if (l.includes('boutique') || l.includes('vendeur')) return <Store />;
@@ -77,10 +81,42 @@ export function ClientLayout({ children }: { children?: ReactNode }) {
   useEffect(() => {
     const theme = themeChoice === 'system' ? (resolvedDark ? 'dark' : 'light') : themeChoice;
     document.documentElement.dataset.theme = theme;
+    document.documentElement.dataset.cpTheme = theme;
   }, [themeChoice, resolvedDark]);
 
+  // Synchronisation avec le choix effectué dans les paramètres du compte.
+  useEffect(() => {
+    const sync = () => setThemeChoice(getStoredTheme());
+    window.addEventListener('cp-theme-changed', sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener('cp-theme-changed', sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
+
   const navGroups = useMemo(() => navForRoles(roles, permissions), [roles, permissions]);
-  const avatarUrl = useAvatarUrl(user?.avatarUrl ?? null);
+  const storedAvatarUrl = useAvatarUrl(user?.avatarUrl ?? null);
+  const avatarUrl = storedAvatarUrl ?? user?.profilePhoto ?? null;
+  const [companyLogoUrl, setCompanyLogoUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    import('../../api/endpoints').then(({ settingsApi }) =>
+      settingsApi.logoUrl().then((u) => { if (active) setCompanyLogoUrl(u); }).catch(() => { if (active) setCompanyLogoUrl(null); }),
+    );
+    return () => { active = false; };
+  }, []);
+  // Badge « Demandes » : nouvelles informations non lues sur les dossiers.
+  const requestAlerts = useMemo(
+    () =>
+      notifs.filter(
+        (n) =>
+          n.status !== 'delivered' &&
+          n.status !== 'read' &&
+          (n.link?.includes('/demandes') || n.event?.startsWith('request.')),
+      ).length,
+    [notifs],
+  );
 
   useEffect(() => {
     setMobileOpen(false);
@@ -91,6 +127,21 @@ export function ClientLayout({ children }: { children?: ReactNode }) {
   useEffect(() => {
     localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0');
   }, [collapsed]);
+
+  // Menu mobile : verrouille le fond, ferme avec Échap et rend le focus au burger.
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [mobileOpen]);
 
   const refreshNotifs = useCallback(async () => {
     try {
@@ -107,18 +158,22 @@ export function ClientLayout({ children }: { children?: ReactNode }) {
     void refreshNotifs();
     const interval = window.setInterval(() => void refreshNotifs(), 15000);
     const onFocus = () => void refreshNotifs();
+    const onNotifChanged = () => void refreshNotifs();
     window.addEventListener('focus', onFocus);
+    window.addEventListener('ab-notifications-changed', onNotifChanged);
     return () => {
       window.clearInterval(interval);
       window.removeEventListener('focus', onFocus);
+      window.removeEventListener('ab-notifications-changed', onNotifChanged);
     };
   }, [refreshNotifs]);
 
-  const closeNotifPanel = () => setNotifOpen(false);
-
-  const toggleNotifs = () => {
-    setNotifOpen((o) => !o);
-    if (!notifOpen) void refreshNotifs();
+  const markNotifRead = async (id: number) => {
+    try {
+      await notificationsApi.markRead(id);
+      setNotifs((prev) => prev.map((n) => (n.id === id ? { ...n, status: 'read' as const } : n)));
+      setUnread((prev) => Math.max(0, prev - (notifs.find((n) => n.id === id)?.status !== 'delivered' && notifs.find((n) => n.id === id)?.status !== 'read' ? 1 : 0)));
+    } catch { /* ignore */ }
   };
 
   const removeNotif = async (id: number) => {
@@ -126,19 +181,7 @@ export function ClientLayout({ children }: { children?: ReactNode }) {
       await notificationsApi.remove(id);
       setNotifs((prev) => prev.filter((n) => n.id !== id));
       setUnread((prev) => Math.max(0, prev - (notifs.find((n) => n.id === id)?.status !== 'delivered' && notifs.find((n) => n.id === id)?.status !== 'read' ? 1 : 0)));
-    } catch {
-      // ignore
-    }
-  };
-
-  const markNotifRead = async (id: number) => {
-    try {
-      await notificationsApi.markRead(id);
-      setNotifs((prev) => prev.map((n) => (n.id === id ? { ...n, status: 'read' as const } : n)));
-      setUnread((prev) => Math.max(0, prev - (notifs.find((n) => n.id === id)?.status !== 'delivered' && notifs.find((n) => n.id === id)?.status !== 'read' ? 1 : 0)));
-    } catch {
-      // ignore
-    }
+    } catch { /* ignore */ }
   };
 
   const markAllRead = async () => {
@@ -146,9 +189,14 @@ export function ClientLayout({ children }: { children?: ReactNode }) {
       await notificationsApi.markAllRead();
       setNotifs((prev) => prev.map((n) => ({ ...n, status: 'read' as const })));
       setUnread(0);
-    } catch {
-      // ignore
-    }
+    } catch { /* ignore */ }
+  };
+
+  const closeNotifPanel = () => setNotifOpen(false);
+
+  const toggleNotifs = () => {
+    setNotifOpen((o) => !o);
+    if (!notifOpen) void refreshNotifs();
   };
 
   const removeAllNotifs = async () => {
@@ -171,12 +219,15 @@ export function ClientLayout({ children }: { children?: ReactNode }) {
     );
 
   return (
-    <div className={`client-app ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
+    <div className={`client-app ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}${roles.includes('admin') ? ' is-admin' : ''}${roles.includes('vendeur') || user?.accountType === 'vendeur' ? ' is-vendeur' : ''}`}>
       <div className="client-side-backdrop" onClick={() => setMobileOpen(false)} aria-hidden="true" />
 
       {/* ---------- Barre latérale ---------- */}
-      <aside className="client-side" aria-label="Navigation principale">
+      <aside className="client-side" id="app-sidebar" aria-label="Navigation principale">
         <div className="side-brand">
+          {companyLogoUrl ? (
+            <img src={companyLogoUrl} alt="Logo de l'entreprise" className="side-brand__logo" />
+          ) : null}
           <div className="side-brand__text">
             ALL<span>BUSINESS</span>
           </div>
@@ -188,6 +239,14 @@ export function ClientLayout({ children }: { children?: ReactNode }) {
           >
             {collapsed ? '›' : '‹'}
           </button>
+          <button
+            className="side-icon-btn side-mobile-close"
+            onClick={() => setMobileOpen(false)}
+            aria-label="Fermer le menu"
+            title="Fermer"
+          >
+            <X size={18} />
+          </button>
         </div>
 
         {/* Navigation */}
@@ -195,20 +254,25 @@ export function ClientLayout({ children }: { children?: ReactNode }) {
           {navGroups.map((group, gi) => (
             <div key={gi} className="side-nav__group">
               {group.label && !collapsed && <div className="side-nav__group-label">{group.label}</div>}
-              {group.items.map((item: any) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  className={({ isActive }) => 'side-nav__link' + (isActive ? ' is-active' : '')}
-                  title={item.label}
-                >
-                  <i aria-hidden="true">{iconFor(item.label, item.to)}</i>
-                  <span className="side-nav__label">{item.label}</span>
-                  {(item.badge || (item.count && item.count > 0)) && (
-                    <span className="side-nav__badge">{item.badge || item.count}</span>
-                  )}
-                </NavLink>
-              ))}
+              {group.items.map((item: any) => {
+                const isRequests = item.to === '/demandes' || item.to === '/espace-client/demandes';
+                const count = isRequests ? requestAlerts : item.count;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={Boolean(item.end)}
+                    className={({ isActive }) => 'side-nav__link' + (isActive ? ' is-active' : '')}
+                    title={item.label}
+                  >
+                    <i aria-hidden="true">{iconFor(item.label, item.to)}</i>
+                    <span className="side-nav__label">{item.label}</span>
+                    {(item.badge || (count && count > 0)) && (
+                      <span className="side-nav__badge">{item.badge || count}</span>
+                    )}
+                  </NavLink>
+                );
+              })}
             </div>
           ))}
 
@@ -224,6 +288,8 @@ export function ClientLayout({ children }: { children?: ReactNode }) {
               className="side-icon-btn top-burger"
               onClick={() => setMobileOpen(true)}
               aria-label="Ouvrir le menu"
+              aria-controls="app-sidebar"
+              aria-expanded={mobileOpen}
               title="Menu"
             >
               ☰
@@ -260,11 +326,18 @@ export function ClientLayout({ children }: { children?: ReactNode }) {
               </button>
               {menuOpen && (
                 <div className="top-menu" role="menu">
+                  <div className="top-menu__id">
+                    <strong>{[user?.firstName, user?.lastName].filter(Boolean).join(' ') || 'Mon compte'}</strong>
+                    <small>{user?.email || user?.phone || ''}</small>
+                  </div>
                   <button role="menuitem" onClick={() => { setMenuOpen(false); navigate('/profil'); }}>
-                    Profil
+                    <User size={15} /> Profil
+                  </button>
+                  <button role="menuitem" onClick={() => { setMenuOpen(false); navigate('/parametres-compte'); }}>
+                    <Settings size={15} /> Paramètres
                   </button>
                   <button role="menuitem" className="top-menu__logout" onClick={() => { setMenuOpen(false); void logout(); }}>
-                    Déconnexion
+                    <LogOut size={15} /> Déconnexion
                   </button>
                 </div>
               )}
@@ -273,69 +346,15 @@ export function ClientLayout({ children }: { children?: ReactNode }) {
         </header>
 
         {/* Panneau de notifications */}
-        <div
-          className={'notif-backdrop' + (notifOpen ? ' is-open' : '')}
-          onClick={closeNotifPanel}
-          aria-hidden="true"
-        />
         {notifOpen && (
-          <aside className="notif-panel" aria-label="Notifications">
-            <div className="notif-panel__header">
-              <h2 className="notif-panel__title">
-                Notifications
-                {unreadCount > 0 && <span className="notif-panel__count">{unreadCount}</span>}
-              </h2>
-              <div className="notif-panel__actions">
-                {notifs.length > 0 && (
-                  <>
-                    <button className="notif-panel__action" onClick={markAllRead}>Tout marquer lu</button>
-                    <button className="notif-panel__action" onClick={removeAllNotifs}>Tout supprimer</button>
-                  </>
-                )}
-                <button className="notif-panel__action notif-panel__close" onClick={closeNotifPanel} aria-label="Fermer">✕</button>
-              </div>
-            </div>
-            <div className="notif-panel__body">
-              {notifs.length === 0 ? (
-                <p className="notif-panel__empty">Aucune notification.</p>
-              ) : (
-                notifs.map((n) => {
-                  const unread = n.status !== 'delivered' && n.status !== 'read';
-                  return (
-                    <div key={n.id} className={'notif-item' + (unread ? ' is-unread' : '')}>
-                      <div className="notif-item__icon" aria-hidden="true">🔔</div>
-                      <div className="notif-item__body">
-                        <div className="notif-item__title">{n.title}</div>
-                        <div className="notif-item__text">{n.body}</div>
-                        <div className="notif-item__footer">
-                          <span className="notif-item__time">{formatDateTime(n.createdAt)}</span>
-                          <span className="notif-item__status">{unread ? 'Non lu' : 'Lu'}</span>
-                        </div>
-                      </div>
-                      {unread && (
-                        <button
-                          className="notif-item__read"
-                          onClick={() => markNotifRead(n.id)}
-                          aria-label="Marquer comme lue"
-                          title="Marquer comme lue"
-                        >
-                          ✓
-                        </button>
-                      )}
-                      <button
-                        className="notif-item__delete"
-                        onClick={() => removeNotif(n.id)}
-                        aria-label="Supprimer cette notification"
-                        title="Supprimer"
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </aside>
+          <>
+            <NotificationList
+              open={notifOpen}
+              onClose={() => { setNotifOpen(false); }}
+              items={notifs}
+              readonlyTitle="Notifications"
+            />
+          </>
         )}
 
         <main className="client-content" id="main-content">{children ?? <Outlet />}</main>
