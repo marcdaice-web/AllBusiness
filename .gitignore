@@ -25,7 +25,7 @@ tmp/
 *.webp
 *.pdf
 tmp/*
-Images_projet/
+images_projet/
 
 # artefacts cjs/js jetables
 *.cjs
@@ -60,14 +60,14 @@ tmp/**
 # Images du projet � publier
 !Images/
 !Images/**/*.jpeg
-!Images_projet/
-!Images_projet/**/*.jpeg
+!images_projet/
+!images_projet/**/*.jpeg
 
 # Images du projet � publier
 !Images/
 !Images/**/*.jpeg
-!Images_projet/
-!Images_projet/**/*.jpeg
+!images_projet/
+!images_projet/**/*.jpeg
 
 # Images publiques du frontend (doivent etre deployees)
 !frontend/public/img/

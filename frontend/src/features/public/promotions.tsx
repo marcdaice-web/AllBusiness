@@ -1,6 +1,6 @@
 // Espace Promotion de la vitrine publique — affiches des annonces vendeurs.
 // L'accueil présente quatre affiches de démonstration (images 1, 2, 4 et 5 du
-// dossier « Images_projet ») dans la disposition des secteurs d'activité ; la
+// dossier « images_projet ») dans la disposition des secteurs d'activité ; la
 // page « Toutes les annonces » liste l'intégralité des annonces publiées. Le
 // module est partagé par les deux interfaces.
 import { useEffect, useState, type ReactNode } from 'react';
