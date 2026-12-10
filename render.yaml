@@ -1,0 +1,112 @@
+# Déploiement mono-serveur sur Render.
+# Un seul service web : Express sert l'API /api/v1 ET le frontend compilé (SPA).
+#
+# Prérequis : le dépôt Git doit contenir backend/ ET front/ à sa racine
+# (voir DEPLOIEMENT_RENDER.md). Render n'héberge pas MySQL : renseigner une
+# base MySQL externe (Aiven, PlanetScale, Railway, Clever Cloud…).
+
+services:
+  - type: web
+    name: all-business
+    runtime: node
+    plan: starter
+    region: frankfurt
+    # Branche contenant le dépôt unifié (backend/ + front/ à la racine).
+    # `master` ne contient que l'ancien front : y déployer échoue avec
+    # `npm error Missing script: "setup"`.
+    branch: deploy-render
+    buildCommand: npm run setup && npm run build
+    startCommand: npm run migrate && npm run start
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+
+    # Stockage privé des justificatifs (KYC, preuves, avatars). Un disque est
+    # indispensable : sans lui, les fichiers sont perdus à chaque déploiement.
+    disk:
+      name: all-business-storage
+      mountPath: /var/data
+      sizeGB: 5
+
+    envVars:
+      - key: NODE_ENV
+        value: production
+
+      # URL publique du service (renseigner après création : https://xxx.onrender.com).
+      - key: PUBLIC_APP_URL
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+
+      # Base MySQL externe.
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        value: "3306"
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_NAME
+        value: all_business
+      - key: DB_SSL
+        value: "true"
+
+      # Secrets — générés par l'opérateur (openssl rand -hex 32).
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_EXPIRES_IN
+        value: 8h
+      - key: MTN_WEBHOOK_SECRET
+        sync: false
+      - key: AIRTEL_WEBHOOK_SECRET
+        sync: false
+
+      # Stockage persistant (disque monté ci-dessus).
+      - key: STORAGE_DIR
+        value: /var/data/storage
+
+      # Règles métier par défaut.
+      - key: DEFAULT_COMMISSION_RATE_PCT
+        value: "5"
+      - key: DEFAULT_DUAL_VALIDATION_THRESHOLD
+        value: "500000"
+
+      # Notifications : vrai e-mail en production.
+      - key: OTP_CHANNEL
+        value: email
+      - key: MAIL_CHANNEL
+        value: smtp
+      - key: SMS_CHANNEL
+        value: log
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_SECURE
+        value: "false"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+
+      # Messagerie SentDM (optionnel : laisser vide = messages journalisés).
+      - key: SENT_DM_API_KEY
+        sync: false
+      - key: SENT_DM_WEBHOOK_SECRET
+        sync: false
+      - key: SENT_DM_TEMPLATE_NAME
+        sync: false
+      - key: SENT_DM_SENDER_ID
+        sync: false
+
+      # Google OAuth (optionnel).
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+
+      # Limitation de débit.
+      - key: RATE_LIMIT_WINDOW_MS
+        value: "60000"
+      - key: RATE_LIMIT_MAX
+        value: "300"

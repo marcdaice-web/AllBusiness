@@ -9,7 +9,7 @@
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
     "baseUrl": ".",
-    "paths": { "@shared/*": ["../shared/src/*"] },
+    "paths": { "@shared/*": ["../front/shared/src/*"] },
     "types": ["node"],
     "noEmit": true
   },

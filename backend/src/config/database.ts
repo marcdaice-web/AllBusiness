@@ -7,6 +7,8 @@ export const pool: Pool = mysql.createPool({
   user: env.DB_USER,
   password: env.DB_PASSWORD,
   database: dbName,
+  // Les bases MySQL managées (Aiven, PlanetScale, Railway…) exigent souvent TLS.
+  ...(env.DB_SSL === 'true' ? { ssl: { rejectUnauthorized: false } } : {}),
   waitForConnections: true,
   connectionLimit: 10,
   // Montants en BIGINT : on reçoit toujours les nombres en JS number (FCFA < 2^53).

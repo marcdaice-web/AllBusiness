@@ -1,0 +1,40 @@
+{
+  "name": "all-business",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ALL BUSINESS — plateforme de mise en relation économique (Congo-Brazzaville)",
+  "workspaces": [
+    "frontend",
+    "shared"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:backend": "npm --prefix ../backend run dev",
+    "dev:frontend": "npm run dev --workspace frontend",
+    "migrate": "tsx scripts/migrate.ts",
+    "seed": "tsx scripts/seed.ts",
+    "backup": "tsx scripts/backup.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p ../backend/tsconfig.json --noEmit && tsc -p frontend/tsconfig.json --noEmit",
+    "build": "npm run build --workspace frontend && npm run typecheck"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/supertest": "^6.0.2",
+    "canvas": "^3.2.3",
+    "pillow": "^0.0.9",
+    "playwright": "^1.65.0",
+    "supertest": "^7.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "esbuild@0.21.5": true
+  },
+  "dependencies": {
+    "mysql2": "^3.26.6",
+    "pdfkit": "^0.20.2"
+  }
+}

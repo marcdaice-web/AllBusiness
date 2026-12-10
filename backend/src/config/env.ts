@@ -21,13 +21,27 @@ const schema = z.object({
   DB_USER: z.string().default('root'),
   DB_PASSWORD: z.string().default(''),
   DB_NAME: z.string().default('all_business'),
+  // Base MySQL managée externe (Render n'héberge pas MySQL) : activer TLS si l'hébergeur l'exige.
+  DB_SSL: z.enum(['true', 'false']).default('false'),
   TEST_DB_NAME: z.string().default('all_business_test'),
   JWT_SECRET: z.string().min(16).default('dev-only-secret-change-me'),
   JWT_EXPIRES_IN: z.string().default('8h'),
   DEFAULT_COMMISSION_RATE_PCT: z.coerce.number().default(5),
   DEFAULT_DUAL_VALIDATION_THRESHOLD: z.coerce.number().default(500000),
   OTP_CHANNEL: z.enum(['sms', 'email', 'log']).default('log'),
+  MAIL_CHANNEL: z.enum(['smtp', 'log']).default('log'),
+  SMS_CHANNEL: z.string().default('log'),
+  SMTP_HOST: z.string().default(''),
+  SMTP_PORT: z.coerce.number().default(587),
+  SMTP_SECURE: z.string().default('false'),
+  SMTP_USER: z.string().default(''),
+  SMTP_PASS: z.string().default(''),
   STORAGE_DIR: z.string().default('./storage'),
+  // Origines autorisées par CORS (séparées par des virgules). En mono-serveur,
+  // l'interface est servie par la même origine : renseigner l'URL publique.
+  CORS_ORIGIN: z.string().default(''),
+  // Répertoire du frontend compilé (vide = détection automatique).
+  FRONTEND_DIST: z.string().default(''),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().default(60000),
   RATE_LIMIT_MAX: z.coerce.number().default(300),
   // URL publique de l'interface (liens de vérification et QR des reçus).
@@ -55,7 +69,23 @@ if (!parsed.success) {
   throw new Error(`Configuration invalide dans backend/.env — variables: ${keys}`);
 }
 
-export const env = parsed.data;
+const data = parsed.data;
+
+// Garde-fous de production : un démarrage avec un secret de développement ou
+// sans origine publique doit échouer explicitement plutôt que d'exposer l'API.
+if (data.NODE_ENV === 'production') {
+  const problems: string[] = [];
+  if (data.JWT_SECRET === 'dev-only-secret-change-me' || data.JWT_SECRET.length < 32) {
+    problems.push('JWT_SECRET (32 caractères minimum, différent du secret de développement)');
+  }
+  if (!/^https?:\/\//.test(data.PUBLIC_APP_URL)) problems.push('PUBLIC_APP_URL (URL http/https)');
+  if (!data.CORS_ORIGIN.trim()) problems.push('CORS_ORIGIN (URL publique de l\'interface)');
+  if (problems.length > 0) {
+    throw new Error(`Configuration de production invalide — variables: ${problems.join(', ')}`);
+  }
+}
+
+export const env = data;
 export const isTest = env.NODE_ENV === 'test';
 export const dbName = isTest ? env.TEST_DB_NAME : env.DB_NAME;
 
