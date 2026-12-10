@@ -9,9 +9,34 @@ import { AppError } from '../errors/app-error.js';
  * Téléversement (§21.3) : type, taille et nom contrôlés ; stockage PRIVÉ
  * distinct de frontend/public (§17.5) — aucun document accessible par URL.
  */
-const PRIVATE_STORAGE = path.resolve(process.cwd(), env.STORAGE_DIR);
 
-fs.mkdirSync(PRIVATE_STORAGE, { recursive: true });
+/**
+ * En production, STORAGE_DIR pointe sur le disque persistant Render
+ * (/var/data/storage). Si le disque n'est pas monté, le dossier n'est pas
+ * créable (EACCES : /var/data n'existe pas) et le service refusait de démarrer.
+ * On retombe alors sur ./storage pour que l'API reste disponible, en le
+ * signalant clairement : sans disque, les fichiers sont perdus au redéploiement.
+ */
+function ensureStorageDir(): string {
+  const configured = path.resolve(process.cwd(), env.STORAGE_DIR);
+  try {
+    fs.mkdirSync(configured, { recursive: true });
+    return configured;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code ?? 'erreur inconnue';
+    const fallback = path.resolve(process.cwd(), 'storage');
+    fs.mkdirSync(fallback, { recursive: true });
+    console.warn(
+      `[storage] STORAGE_DIR="${configured}" inaccessible (${code}) — repli sur "${fallback}". ` +
+        'Les fichiers seront perdus à chaque déploiement : monter un disque Render sur /var/data.',
+    );
+    // Les routes résolvent les fichiers via process.env.STORAGE_DIR : on aligne.
+    process.env.STORAGE_DIR = fallback;
+    return fallback;
+  }
+}
+
+const PRIVATE_STORAGE = ensureStorageDir();
 
 const ALLOWED_MIME = new Set([
   'image/png',
