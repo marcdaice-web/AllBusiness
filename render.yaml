@@ -11,10 +11,9 @@ services:
     runtime: node
     plan: starter
     region: frankfurt
-    # Branche contenant le dépôt unifié (backend/ + front/ à la racine).
-    # `master` ne contient que l'ancien front : y déployer échoue avec
-    # `npm error Missing script: "setup"`.
-    branch: deploy-render
+    # Branche déployée : `master` (dépôt unifié backend/ + front/ à la racine).
+    # L'ancienne branche `deploy-render` n'est plus utilisée.
+    branch: master
     buildCommand: npm run setup && npm run build
     startCommand: npm run migrate && npm run start
     healthCheckPath: /api/v1/health

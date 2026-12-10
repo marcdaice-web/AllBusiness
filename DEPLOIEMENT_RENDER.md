@@ -29,10 +29,10 @@ commit sur une branche dédiée**, sans réécrire `master` :
 ```bash
 cd Projet_All_Business
 git status                     # doit être propre
-git push -u origin master:deploy-render
+git push -u origin master
 ```
 
-Puis, dans Render (ou dans `render.yaml`), mettre **Branch = `deploy-render`** et
+Puis, dans Render (ou dans `render.yaml`), mettre **Branch = `master`** et
 **Root Directory vide**. Le `master` d'origine reste intact (retour arrière immédiat).
 
 > Le répertoire `front/.git` a été déplacé en `.git-front-sauvegarde/` (ignoré par Git).

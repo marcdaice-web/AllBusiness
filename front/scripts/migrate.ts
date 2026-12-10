@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import mysql from 'mysql2/promise';
+import { dbConnectionOptions } from './db-connection';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
@@ -20,10 +21,6 @@ loadEnvFile(path.join(root, '.env'));
 
 
 const dbName = process.argv[2] || process.env.DB_NAME || 'all_business';
-const host = process.env.DB_HOST || '127.0.0.1';
-const port = Number(process.env.DB_PORT || 3306);
-const user = process.env.DB_USER || 'root';
-const password = process.env.DB_PASSWORD ?? '';
 
 function splitSql(sql: string): string[] {
   // Retire les commentaires --, gère les directives client DELIMITER
@@ -104,10 +101,21 @@ function splitSql(sql: string): string[] {
 }
 
 async function main(): Promise<void> {
-  const conn = await mysql.createConnection({ host, port, user, password, multipleStatements: true });
-  await conn.query(
-    `CREATE DATABASE IF NOT EXISTS \`${dbName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`,
+  const conn = await mysql.createConnection(
+    dbConnectionOptions({ multipleStatements: true }),
   );
+  // Certains hébergeurs managés interdisent CREATE DATABASE à l'utilisateur
+  // applicatif : si la base existe déjà, on continue (changeUser échouera
+  // explicitement si elle est réellement absente).
+  try {
+    await conn.query(
+      `CREATE DATABASE IF NOT EXISTS \`${dbName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`,
+    );
+  } catch (err) {
+    console.warn(
+      `AVERTISSEMENT: création de la base "${dbName}" ignorée (${(err as Error).message})`,
+    );
+  }
   await conn.changeUser({ database: dbName });
   await conn.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
     name VARCHAR(190) NOT NULL PRIMARY KEY,

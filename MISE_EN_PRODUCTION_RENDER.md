@@ -23,6 +23,10 @@ c'est le cas, Render ne déploie que le front : **il faut unifier le dépôt ava
 
 ## Partie 1 — Un seul dépôt Git (front + backend)
 
+> **Note (état final)** : l'unification est faite et la branche déployée sur Render est
+> **`master`**. Les mentions de `deploy-render` ci-dessous décrivent l'étape intermédiaire ;
+> cette branche n'est plus utilisée (`render.yaml` pointe sur `master`).
+
 ### Pourquoi on ne peut pas simplement garder `front/.git`
 
 Git ne gère pas deux racines : si on laisse `front/.git` et qu'on fait `git init` au-dessus,
@@ -451,22 +455,22 @@ chantier séparé, sur une branche, avec la base MySQL conservée jusqu'à valid
 
 | Message dans les logs Render | Cause | Correction |
 |---|---|---|
-| `npm error Missing script: "setup"` | Render déploie la branche `master` = ancien dépôt front-only (commit `d45aaea`), qui n'a pas le `package.json` de la racine | Mettre **Branch = `deploy-render`** dans le service Render, puis *Manual Deploy → Deploy latest commit* |
+| `npm error Missing script: "setup"` | Render déployait `master` alors qu'il ne contenait que l'ancien front (commit `d45aaea`) | Corrigé : `master` contient désormais le dépôt unifié (`backend/`, `front/`, `package.json`, `render.yaml`) |
 | `Cannot find module 'mysql2/promise'` (pendant `npm run typecheck`) | `front/scripts/{migrate,seed,backup}.ts` importent `mysql2`, qui n'était déclaré que dans le backend | Corrigé : `mysql2` est une dépendance de `front/package.json` (commit `d1d90aa`) |
-| `Missing script: "start"` / `Cannot find module 'tsx'` | mauvais répertoire racine ou branche | Root Directory **vide**, branche `deploy-render` |
+| `Missing script: "start"` / `Cannot find module 'tsx'` | mauvais répertoire racine ou branche | Root Directory **vide**, branche `master` |
+| Build OK, puis `ERREUR MIGRATION: Server requested authentication using caching_sha2_password, which needs the server's RSA public key…` | MySQL 8/9 authentifie en `caching_sha2_password` : sans TLS, le client doit récupérer la clé publique RSA du serveur. `backend/src/config/database.ts` gérait `DB_SSL`, mais `scripts/migrate.ts` et `scripts/seed.ts` ouvraient une connexion **sans TLS ni `allowPublicKeyRetrieval`** | Corrigé : module `front/scripts/db-connection.ts` (TLS si `DB_SSL=true`, sinon `allowPublicKeyRetrieval`) |
 
-Rappel de l'état publié : branche `deploy-render` = dépôt unifié (`backend/`, `front/`,
-`package.json`, `render.yaml` à la racine). La branche `master` distante est restée intacte
-pour permettre un retour arrière immédiat.
+Rappel de l'état publié : branche `master` = dépôt unifié (`backend/`, `front/`,
+`package.json`, `render.yaml` à la racine). C'est la seule branche à déployer.
 
 Vérification locale avant de relancer un déploiement :
 
 ```bash
-git clone -b deploy-render https://github.com/marcdaice-web/AllBusiness.git /tmp/verif
+git clone -b master https://github.com/marcdaice-web/AllBusiness.git /tmp/verif
 cd /tmp/verif
 npm run setup   # installe front + backend (npm ci)
 npm run build   # vite build + typecheck des 3 projets
 ```
 
-Si ces deux commandes passent, le build Render passera. Si `npm run migrate` échoue ensuite,
-le problème vient des variables `DB_*` / de l'accès réseau à la base, pas du code.
+Si ces deux commandes passent, le build Render passera. Un échec au démarrage vient presque
+toujours de l'accès à la base MySQL (variables `DB_*`, TLS, autorisation réseau de l'IP Render).
