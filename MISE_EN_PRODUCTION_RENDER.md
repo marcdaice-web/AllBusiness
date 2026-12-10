@@ -444,3 +444,29 @@ chantier séparé, sur une branche, avec la base MySQL conservée jusqu'à valid
 - [ ] inscription + OTP reçus (si SMTP configuré)
 - [ ] upload d'un justificatif, puis redéploiement : le fichier est toujours là (disque)
 - [ ] `npm run migrate` idempotent : deuxième déploiement sans erreur
+
+---
+
+## Partie 5 — Dépannage du build Render (erreurs déjà rencontrées)
+
+| Message dans les logs Render | Cause | Correction |
+|---|---|---|
+| `npm error Missing script: "setup"` | Render déploie la branche `master` = ancien dépôt front-only (commit `d45aaea`), qui n'a pas le `package.json` de la racine | Mettre **Branch = `deploy-render`** dans le service Render, puis *Manual Deploy → Deploy latest commit* |
+| `Cannot find module 'mysql2/promise'` (pendant `npm run typecheck`) | `front/scripts/{migrate,seed,backup}.ts` importent `mysql2`, qui n'était déclaré que dans le backend | Corrigé : `mysql2` est une dépendance de `front/package.json` (commit `d1d90aa`) |
+| `Missing script: "start"` / `Cannot find module 'tsx'` | mauvais répertoire racine ou branche | Root Directory **vide**, branche `deploy-render` |
+
+Rappel de l'état publié : branche `deploy-render` = dépôt unifié (`backend/`, `front/`,
+`package.json`, `render.yaml` à la racine). La branche `master` distante est restée intacte
+pour permettre un retour arrière immédiat.
+
+Vérification locale avant de relancer un déploiement :
+
+```bash
+git clone -b deploy-render https://github.com/marcdaice-web/AllBusiness.git /tmp/verif
+cd /tmp/verif
+npm run setup   # installe front + backend (npm ci)
+npm run build   # vite build + typecheck des 3 projets
+```
+
+Si ces deux commandes passent, le build Render passera. Si `npm run migrate` échoue ensuite,
+le problème vient des variables `DB_*` / de l'accès réseau à la base, pas du code.
