@@ -1,0 +1,162 @@
+/* Comptes internes — lisibilité, recherche et actions de supervision */
+.filters__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+.filters__count { margin: 12px 0 0; font-size: 12.5px; color: var(--c-text-muted); }
+
+/* Barre de filtres : recherche, rôle, statut et boutons sur une seule ligne. */
+.users-filters {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.users-filters .field { margin-bottom: 0; }
+.users-filters__search { flex: 1 1 260px; min-width: 220px; }
+.users-filters__role { flex: 0 0 168px; width: 168px; }
+.users-filters__status { flex: 0 0 190px; width: 190px; }
+.users-filters__actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.users-filters__actions .btn { min-height: 38px; white-space: nowrap; }
+
+/* Recherche + boutons sur une seule ligne (consigne espace administrateur). */
+.users-search-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: nowrap;
+}
+.users-search-row .field { margin-bottom: 0; }
+.users-search-row__field { flex: 1 1 auto; min-width: 200px; }
+.users-search-row__select { flex: 0 0 180px; width: 180px; }
+.users-search-row__actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.users-search-row__actions .btn { min-height: 38px; white-space: nowrap; }
+.users-search-row__primary { background: #2563eb !important; border-color: #2563eb !important; color: #fff !important; }
+@media (max-width: 900px) {
+  .users-search-row { flex-wrap: wrap; }
+  .users-search-row__select { flex: 1 1 160px; width: auto; }
+}
+@media (max-width: 520px) {
+  .users-search-row__field,
+  .users-search-row__select { flex: 1 1 100%; width: 100%; min-width: 0; }
+  .users-search-row__actions { width: 100%; }
+  .users-search-row__actions .btn { flex: 1 1 auto; justify-content: center; }
+  .create-grid { grid-template-columns: 1fr; }
+}
+
+.users-table-wrap { overflow-x: auto; }
+.users-table-wrap .data-table th { white-space: nowrap; }
+.users-table-wrap .data-table td { white-space: normal; }
+.pill {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--surface2, #eef2f7);
+  color: var(--c-text-muted);
+  font-size: 11px;
+  margin: 2px 4px 2px 0;
+}
+.user-avatar {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  object-fit: cover;
+  margin: 0 auto 10px;
+  display: block;
+}
+.detail-block { text-align: center; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+/* Boutons d'action réduits dans le tableau des comptes */
+.btn.btn--sm { padding: 4px 10px; font-size: 12px; min-height: 0; border-radius: 8px; }
+.btn.btn--sm:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* Actions du tableau « Utilisateurs inscrits » — couleurs distinctes et lisibles. */
+.users-action--view { background: #2563eb !important; border-color: #2563eb !important; color: #fff !important; }
+.users-action--reset { background: #d97706 !important; border-color: #d97706 !important; color: #fff !important; }
+.users-action--track { background: #0d9488 !important; border-color: #0d9488 !important; color: #fff !important; }
+.users-action--view:hover, .users-action--reset:hover, .users-action--track:hover { filter: brightness(1.08); }
+
+/* Formulaire de création en deux étapes */
+.create-steps {
+  list-style: none; margin: 0 0 18px; padding: 12px; display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
+  background: var(--c-surface-muted, #f4f7fb); border: 1px solid var(--c-border-soft); border-radius: 14px;
+}
+.create-steps li { display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--c-text-muted); }
+.create-steps__btn {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0;
+  padding: 0; border: 0; background: transparent; color: inherit; font: inherit;
+  text-align: left; cursor: pointer; border-radius: 10px;
+}
+.create-steps__btn:hover strong { text-decoration: underline; }
+.create-steps__btn:focus-visible { outline: 2px solid var(--c-primary); outline-offset: 3px; }
+.create-steps li > span,
+.create-steps__btn > span {
+  flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px;
+  border: 1.5px solid var(--c-border); background: var(--c-surface); font-size: 12px; font-weight: 800;
+}
+.create-steps li strong { display: block; font-size: 12.5px; line-height: 1.2; }
+.create-steps li small { display: block; font-size: 10.5px; margin-top: 2px; }
+.create-steps li.is-active { color: var(--c-primary); }
+.create-steps li.is-active > span { background: var(--c-primary); border-color: var(--c-primary); color: #fff; }
+.create-steps li.is-done > span,
+.create-steps li.is-done .create-steps__btn > span { background: var(--c-primary-soft); border-color: var(--c-primary); color: var(--c-primary); }
+.create-steps li.is-active .create-steps__btn > span { background: var(--c-primary); border-color: var(--c-primary); color: #fff; }
+.create-step-panel { display: flex; flex-direction: column; gap: 2px; }
+.create-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+.create-actions { display: flex; align-items: center; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--c-border-soft); }
+.create-actions__spacer { flex: 1; }
+.create-recap { margin-top: 6px; padding: 13px 15px; border-radius: 12px; background: var(--c-surface-muted, #f4f7fb); border: 1px solid var(--c-border-soft); }
+.create-recap h3 { margin: 0 0 8px; font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--c-text-muted); }
+.create-recap dl { margin: 0; display: grid; gap: 5px; }
+.create-recap dl div { display: flex; justify-content: space-between; gap: 12px; font-size: 12.6px; }
+.create-recap dt { color: var(--c-text-muted); }
+.create-recap dd { margin: 0; font-weight: 650; text-align: right; overflow-wrap: anywhere; }
+
+/* Mot de passe : saisie visible / masquée */
+.pw-input-row { display: flex; align-items: stretch; gap: 8px; }
+.pw-input-row input {
+  flex: 1; min-width: 0; padding: 11px 14px; border: 1.5px solid var(--c-border);
+  border-radius: var(--radius); font-size: 0.96rem; font-family: inherit;
+  background: var(--c-surface); color: var(--c-text);
+}
+.pw-input-row input:focus { outline: none; border-color: var(--c-primary); box-shadow: var(--shadow-focus); }
+.pw-visibility {
+  flex: none; display: grid; place-items: center; width: 44px; padding: 0 12px;
+  border-radius: var(--radius); border: 1px solid var(--c-border);
+  background: var(--c-surface-muted, #f4f7fb); color: var(--c-primary); font-size: 11.5px; font-weight: 700; cursor: pointer;
+}
+.pw-visibility:hover { border-color: var(--c-primary); }
+
+/* Mode sombre : aucune ligne claire avec du texte blanc, tout reste lisible. */
+[data-theme='dark'] .field select {
+  color: var(--c-text);
+  background-color: var(--c-surface-raised, #172132);
+}
+[data-theme='dark'] .field select option {
+  color: #e6ebf2;
+  background: #172132;
+}
+[data-theme='dark'] .create-steps,
+[data-theme='dark'] .create-recap { background: rgba(255, 255, 255, 0.04); border-color: rgba(255, 255, 255, 0.08); }
+[data-theme='dark'] .create-steps li > span,
+[data-theme='dark'] .create-steps .create-steps__btn > span { background: #172132; border-color: #35496a; color: #dbeafe; }
+[data-theme='dark'] .create-steps li.is-active > span,
+[data-theme='dark'] .create-steps li.is-active .create-steps__btn > span { background: var(--c-primary); border-color: var(--c-primary); color: #fff; }
+[data-theme='dark'] .create-steps li.is-done .create-steps__btn > span { background: rgba(37, 99, 235, 0.28); border-color: var(--c-primary); color: #bfdbfe; }
+
+/* Colonne « Rôle » : lisibilité garantie en mode sombre. */
+.pill { white-space: nowrap; }
+[data-theme='dark'] .pill {
+  background: rgba(147, 197, 253, 0.16);
+  color: #dbeafe;
+  border: 1px solid rgba(147, 197, 253, 0.32);
+}
+[data-theme='dark'] .pw-input-row input { background: #172132; color: #e6ebf2; }
+[data-theme='dark'] .pw-visibility { background: #1c2a44; color: #93c5fd; border-color: #35496a; }
+
+[data-theme='dark'] .client-app .data-table tbody tr:nth-child(even) { background: transparent; }
+[data-theme='dark'] .client-app .data-table tbody tr:hover { background: var(--cl-surface-2); }
+[data-theme='dark'] .client-app .data-table td,
+[data-theme='dark'] .client-app .data-table th { color: var(--cl-ink); }

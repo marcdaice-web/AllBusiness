@@ -1,0 +1,932 @@
+/* Layout back-office — ALL BUSINESS : sidebar + topbar blanches, contenu bleu nuit.
+   Charte « Espace client all business » : fond constant, typographie nette,
+   bordures fines, ombres douces, pas de dégradés 3D dans l'interface de navigation. */
+.layout {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  min-height: 100vh;
+  background: var(--c-bg);
+  transition: grid-template-columns 0.25s ease;
+}
+
+/* La grille (.layout : 240px + 1fr) place DÉJÀ la zone principale après le sidebar :
+   AUCUN décalage supplémentaire — la barre supérieure touche le sidebar et le contenu
+   commence au début de la zone (corrections 04/05 du 02/11). */
+.layout__main {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+/* Couleur d'accent par espace : bleu pour les acteurs internes,
+   vert pour clients / prestataire / vendeur (identité 30/10). */
+.layout[data-space='admin'],
+.layout[data-space='admin_it'],
+.layout[data-space='ops'],
+.layout[data-space='direction'],
+.layout[data-space='audit'],
+.layout[data-space='call'],
+.layout[data-space='supervision'] { --c-accent-live: #1e3a5f; --c-accent-live-2: #2b5a8f; }
+
+.layout[data-space='finance'],
+.layout[data-space='validator'],
+.layout[data-space='kyc'],
+.layout[data-space='provider'],
+.layout[data-space='company'],
+.layout[data-space='client'],
+.layout[data-space='vendeur'] { --c-accent-live: #0f766e; --c-accent-live-2: #14b8a6; }
+
+.layout { --c-accent-live: #0f766e; --c-accent-live-2: #14b8a6; }
+
+/* ---------- Barre latérale blanche ---------- */
+.sidebar {
+  background: #1e3a8a;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  border-right: 1px solid #2c4fa8;
+  box-shadow: 8px 0 28px -16px rgba(0, 0, 0, 0.55), inset -1px 0 0 rgba(255, 255, 255, 0.04);
+  z-index: 20;
+  transition: transform 0.25s ease, width 0.25s ease;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+
+.sidebar__brand {
+  padding: 14px 8px 20px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sidebar__brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+  min-width: 0;
+}
+
+.sidebar__brand strong {
+  font-size: 0.95rem;
+  letter-spacing: 0.04em;
+  color: #ffffff;
+  font-weight: 800;
+}
+
+.sidebar__brand small {
+  font-size: 0.62rem;
+  color: #5eead4;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Logo texte du modèle : « ALL » blanc + « BUSINESS » vert (COLLECTION 01/11). */
+.sidebar__brand-text--logo {
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  color: #ffffff;
+  font-size: 17px;
+  line-height: 1.2;
+}
+
+.sidebar__brand-text--logo .brand-accent {
+  color: #bfdbfe;
+  font-weight: 500;
+}
+
+.sidebar__nav {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 8px;
+  gap: 2px;
+  flex: 1;
+}
+
+.sidebar__group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 6px;
+}
+
+.sidebar__group-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sidebar__group-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #a9bbd3;
+  padding: 8px 10px 3px;
+  user-select: none;
+  text-align: left;
+  border-radius: 8px;
+  transition: color 0.14s ease, background-color 0.14s ease;
+}
+
+.sidebar__group-label:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.sidebar__caret {
+  font-size: 0.65rem;
+  transition: transform 0.18s ease;
+  color: #a9bbd3;
+}
+
+.sidebar__group.is-folded .sidebar__caret {
+  transform: rotate(-90deg);
+}
+
+.sidebar__nav a {
+  color: #ffffff;
+  text-decoration: none;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transition: background-color 0.15s ease, color 0.15s ease;
+  position: relative;
+  margin-bottom: 2px;
+  white-space: nowrap;
+}
+
+.sidebar__nav a .sidebar__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar__icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-style: normal;
+  opacity: 0.8;
+  font-size: 0.9rem;
+  transition: opacity 0.14s ease, color 0.14s ease;
+}
+
+.sidebar__nav a:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: #ffffff;
+}
+
+.sidebar__nav a.active {
+  background: #2563eb;
+  color: #ffffff;
+  font-weight: 650;
+  box-shadow: inset 3px 0 0 #bfdbfe;
+}
+
+.sidebar__nav a.active .sidebar__icon {
+  opacity: 1;
+  color: #ffffff;
+}
+
+.sidebar__nav a:hover .sidebar__icon {
+  opacity: 1;
+  color: #cfe0f5;
+}
+
+/* Bas de sidebar : compte */
+.sidebar__bottom {
+  padding: 10px 8px 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sidebar__user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.sidebar__user-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+  min-width: 0;
+}
+
+.sidebar__user-text strong {
+  font-size: 0.8rem;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 700;
+}
+
+.sidebar__user-text small {
+  font-size: 0.58rem;
+  font-weight: 800;
+  color: #5eead4;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* Espace vendeur : navigation horizontale dans la sidebar */
+.vendeur-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 12px;
+  border-bottom: 1px solid var(--c-border-soft, #edf1f7);
+}
+
+.vendeur-nav__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  border-radius: 11px;
+  text-decoration: none;
+  color: #33415a;
+  font-weight: 600;
+  font-size: 0.88rem;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.vendeur-nav__item:hover {
+  background: var(--c-surface-muted, #f6f8fb);
+  color: #101d2c;
+}
+
+.vendeur-nav__item.is-active {
+  background: linear-gradient(135deg, #127a4f, #0d5c3c);
+  color: #fff;
+}
+
+.vendeur-nav__item__icon {
+  font-size: 1.2rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+/* Avatars à initiales : pastille de la couleur d'accent */
+.avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, var(--c-accent-live, #0f766e), var(--c-accent-live-2, #14b8a6));
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.avatar--sm {
+  width: 33px;
+  height: 33px;
+  font-size: 0.75rem;
+}
+
+/* ---------- Barre supérieure : blanche, ~64 px, sticky ----------
+   Icônes à DROITE uniquement (.top { justify-content: flex-end }), comme le modèle —
+   « Bonjour + nom + date » est rendu en haut de la ZONE DE CONTENU, jamais ici. */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  min-height: 64px;
+  background: #fff;
+  padding: 14px 28px;
+  border-bottom: 1px solid var(--c-border, #e4e7ec);
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  color: var(--c-ink, #1b2433);
+  width: 100%;
+}
+
+.topbar__left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Le burger n'apparaît qu'en mobile (le modèle n'a pas de barre latérale hamburger) ;
+   la règle @media (max-width: 900px) plus bas le remet en grille. */
+.topbar__burger { display: none; }
+
+.topbar__right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Avatar CLICABLE : le logo initials de l'utilisateur ouvre le menu du compte. */
+.topbar__account {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.topbar__avatar-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  line-height: 0;
+  border-radius: 50%;
+}
+
+.topbar__avatar-btn:focus-visible {
+  outline: 3px solid var(--c-border-soft, #edf1f7);
+  outline-offset: 2px;
+}
+
+.topbar__account-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.topbar__account-text strong {
+  font-size: 0.84rem;
+  color: #101d2c;
+  font-weight: 700;
+}
+
+.topbar__account-text small {
+  font-size: 0.62rem;
+  font-weight: 800;
+  color: #0d5c3c;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.topbar__menu {
+  position: relative;
+}
+
+.topbar__collapse {
+  width: 30px;
+  height: 30px;
+  cursor: pointer;
+  background: var(--c-surface-muted, #f6f8fb);
+  border: 1px solid var(--c-border-soft, #edf1f7);
+  border-radius: 9px;
+  color: #33415a;
+  font-size: 0.8rem;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  transition: background-color 0.12s ease, transform 0.18s ease;
+}
+
+.topbar__collapse:hover {
+  background: #eaf4ef;
+  color: #0d5c3c;
+}
+
+.sidebar.reachable .topbar__collapse {
+  transform: rotate(180deg);
+}
+
+.sidebar.is-collapsed .topbar__collapse {
+  transform: rotate(0deg) !important;
+}
+
+.topbar__chev {
+  background: var(--c-surface-muted, #f6f8fb);
+  border: 1px solid var(--c-border-soft, #edf1f7);
+  border-radius: 50%;
+  cursor: pointer;
+  font-size: 0.8rem;
+  color: #33415a;
+  width: 34px;
+  height: 34px;
+  transition: background-color 0.13s ease, border-color 0.13s ease;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+}
+
+.topbar__chev:hover {
+  background: var(--c-primary-soft, #eaf4ef);
+  color: #0d5c3c;
+}
+
+/* Bascule clair / sombre dans la barre suprieure (modle : bouton thème rond 36 px, icône ◐ / ☀) */
+.topbar__theme {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  cursor: pointer;
+  background: var(--c-surface-muted, #f6f8fb);
+  border: 1px solid var(--c-border-soft, #eef1f6);
+  color: #33415a;
+  font-size: 1.2rem;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  transition: background-color 0.13s ease, border-color 0.13s ease, color 0.13s ease;
+}
+
+.topbar__theme:hover {
+  background: var(--c-primary-soft, #e8eef7);
+  color: var(--c-primary, #1e3a5f);
+}
+
+.topbar__dropdown {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: 180px;
+  background: var(--c-surface, #fff);
+  border: 1px solid var(--c-border, #e4e7ec);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 40;
+  animation: menu-in 0.16s ease-out;
+}
+
+@keyframes menu-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+
+.topbar__dropdown a,
+.topbar__dropdown button {
+  text-align: left;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--c-text, #16202e);
+  padding: 10px 14px;
+  border-radius: 8px;
+  text-decoration: none;
+}
+
+.topbar__dropdown a:hover,
+.topbar__dropdown button:hover {
+  background: var(--c-primary-soft, #eaf4ef);
+  color: #0d5c3c;
+}
+
+.topbar__dropdown a[aria-current='page'] {
+  background: var(--c-primary-soft, #eaf4ef);
+  color: #0d5c3c;
+}
+
+.topbar__burger {
+  display: none;
+  width: 36px;
+  height: 36px;
+  cursor: pointer;
+  background: var(--c-surface-muted, #f6f8fb);
+  border: 1px solid var(--c-border, #e2e8f1);
+  border-radius: 8px;
+  color: #101d2c;
+  font-size: 1.1rem;
+  line-height: 1;
+  place-items: center;
+  transition: background-color 0.13s ease;
+}
+
+.topbar__burger:hover {
+  background: var(--c-primary-soft, #eaf4ef);
+}
+
+.topbar__bell {
+  position: relative;
+  background: var(--c-surface-muted, #f6f8fb);
+  border: 1px solid var(--c-border-soft, #eef1f6);
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--c-ink, #1b2433);
+  transition: background-color 0.13s ease, border-color 0.13s ease;
+}
+
+.topbar__bell:hover {
+  background: var(--c-primary-soft, #eaf4ef);
+}
+
+.topbar__count {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  background: #b42318;
+  color: #fff;
+  font-size: 0.6rem;
+  font-weight: 800;
+  border-radius: 999px;
+  padding: 1px 5px;
+  min-width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 0 2px #fff;
+}
+
+.topbar__date {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 13px;
+  border-radius: 11px;
+  background: var(--c-surface-muted, #f6f8fb);
+  border: 1px solid var(--c-border-soft, #edf1f7);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #33415a;
+  white-space: nowrap;
+}
+
+@media (min-width: 1080px) { .topbar__date { display: inline-flex; } }
+
+/* Notifications : panneau du modèle (01/11) — corbeille sur la même ligne, tout marquer lu */
+.notifs {
+  position: absolute;
+  right: 20px;
+  top: 60px;
+  width: 360px;
+  max-height: 60vh;
+  overflow-y: auto;
+  background: var(--c-surface, #fff);
+  border: 1px solid var(--c-border, #e2e8f1);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+  padding: 14px;
+  animation: menu-in 0.16s ease-out;
+  z-index: 30;
+}
+
+.notifs__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.notifs h3 {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--c-ink);
+}
+
+.notifs__mark-all {
+  border: none;
+  background: none;
+  color: var(--c-accent);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 8px;
+}
+
+.notifs__mark-all:hover {
+  background: var(--c-primary-soft, #eaf4ef);
+}
+
+.notifs__empty {
+  color: var(--c-text-muted, #5d6b7e);
+  text-align: center;
+  padding: 18px 0;
+  font-size: 0.85rem;
+}
+
+.notifs ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.notifs li {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  border-bottom: 1px solid var(--c-border-soft, #edf1f7);
+  align-items: flex-start;
+}
+
+.notifs li:last-child {
+  border-bottom: none;
+}
+
+/* Message entier cliquable = lecture de la notification. */
+.notifs__item {
+  flex: 1;
+  display: block;
+  width: 100%;
+  border: none;
+  background: none;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  padding: 10px 6px 10px 4px;
+}
+
+.notifs li.is-unread .notifs__item strong {
+  font-weight: 800;
+}
+
+.notifs li.is-unread {
+  background: var(--c-primary-soft, #eaf4ef);
+  border-radius: 8px;
+}
+
+.notifs__dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: #b42318;
+  vertical-align: middle;
+}
+
+.notifs__item p {
+  margin: 2px 0;
+  font-size: 0.82rem;
+  color: var(--c-text-muted, #5d6b7e);
+}
+
+.notifs__item strong {
+  font-size: 0.85rem;
+  color: var(--c-ink);
+  font-weight: 700;
+}
+
+.notifs__item small {
+  color: var(--c-text-muted, #5d6b7e);
+  font-size: 0.72rem;
+}
+
+/* Corbeille sur la MÊME ligne que le message. */
+.notifs__trash {
+  flex: none;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 0.9rem;
+  line-height: 1;
+  padding: 10px 6px;
+  border-radius: 8px;
+  color: #99a4b2;
+}
+
+.notifs__trash:hover {
+  background: #fef3f2;
+  color: #b42318;
+}
+
+.content {
+  padding: 28px;
+  flex: 1;
+  width: 100%;
+  /* Fondu sans transform : un transform (même terminé) ferait de ce conteneur
+     le repère des éléments position:fixed, et les modales s'afficheraient
+     hors de l'écran. */
+  animation: fadeIn 0.35s ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Sidebar rétractable (desktop) : la colonne de la grille se réduit toute seule. */
+@media (min-width: 901px) {
+  .layout.is-collapsed {
+    grid-template-columns: 76px 1fr;
+  }
+
+  .layout.is-collapsed .sidebar {
+    width: 76px !important;
+  }
+
+  .layout.is-collapsed .sidebar__brand {
+    justify-content: center;
+    padding: 14px 8px 18px;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .layout.is-collapsed .sidebar__brand-text,
+  .layout.is-collapsed .sidebar__group-label,
+  .layout.is-collapsed .sidebar__label,
+  .layout.is-collapsed .sidebar__user-text {
+    display: none !important;
+  }
+
+  .layout.is-collapsed .sidebar__nav {
+    padding: 10px 8px;
+  }
+
+  .layout.is-collapsed .sidebar__nav a {
+    justify-content: center;
+    padding: 10px 0;
+  }
+
+  .layout.is-collapsed .sidebar__icon {
+    width: auto;
+  }
+
+  .layout.is-collapsed .sidebar__user {
+    justify-content: center;
+    padding: 8px;
+  }
+
+  .layout.is-collapsed .sidebar__collapse {
+    margin-left: 0;
+  }
+}
+
+/* Sidebar en tiroir (mobile ≤ 900px) */
+@media (max-width: 900px) {
+  .topbar__burger { display: grid; }
+
+  /* Sidebar en tiroir (hors flux) : la zone principale occupe TOUTE la largeur —
+     la colonne de 240 px de la grille ne doit plus réserver de place (02/11). */
+  .layout { grid-template-columns: 1fr; }
+
+  .sidebar {
+    position: fixed;
+    z-index: 60;
+    inset: 0 auto 0 0;
+    width: min(86vw, 310px);
+    transform: translateX(-103%);
+    transition: transform 0.2s ease;
+    overflow-y: auto;
+  }
+
+  .layout.is-mobile-open .sidebar {
+    transform: none;
+    box-shadow: 24px 0 60px rgba(16, 29, 44, 0.25);
+  }
+
+  .layout.is-mobile-open .sidebar__backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(16, 29, 44, 0.5);
+    z-index: 55;
+  }
+
+  .sidebar__backdrop {
+    display: none;
+    border: none;
+    background: none;
+    padding: 0;
+  }
+
+  .topbar__account-text { display: none; }
+
+  .content { padding: 18px 14px; }
+
+  .topbar { padding: 12px 14px; }
+  .dash-hero { padding: 22px 20px; }
+  .page-header { padding-bottom: 10px; }
+
+  .layout__main,
+  .sidebar.reachable ~ .layout__main {
+    margin-left: 0 !important;
+  }
+}
+
+/* Mode sombre : fond navigue du côté navigation sombre (comme le thème clair déjà appliqué).
+   Le thème sombre s'applique sur le contenu principal, pas sur la sidebar déjà sombre. */
+html[data-theme='dark'] .sidebar__nav a { color: #cfd9e8; }
+html[data-theme='dark'] .sidebar__nav a:hover { color: #fff; background: rgba(255, 255, 255, 0.1); }
+html[data-theme='dark'] .sidebar__nav a.active { background: rgba(94, 234, 212, 0.2); }
+html[data-theme='dark'] .sidebar__nav a.active .sidebar__icon { color: #5eead4; }
+html[data-theme='dark'] .sidebar__group-label { color: #7b8aa3; }
+html[data-theme='dark'] .sidebar__group-label:hover { color: #dbe6f5; background: rgba(255, 255, 255, 0.08); }
+html[data-theme='dark'] .sidebar__caret { color: #7b8aa3; }
+html[data-theme='dark'] .sidebar__bottom,
+html[data-theme='dark'] .sidebar__brand,
+html[data-theme='dark'] .sidebar__user { border-color: rgba(255, 255, 255, 0.12); }
+html[data-theme='dark'] .sidebar__user { background: rgba(255, 255, 255, 0.08); }
+html[data-theme='dark'] .sidebar__user-text strong { color: #fff; }
+html[data-theme='dark'] .sidebar__user-text small { color: #7fd0a9; }
+html[data-theme='dark'] .sidebar__collapse { color: #cfd9e8; border-color: rgba(255, 255, 255, 0.12); }
+html[data-theme='dark'] .sidebar__collapse:hover { background: rgba(255, 255, 255, 0.14); color: #5eead4; }
+html[data-theme='dark'] .topbar { background: #172132; color: #e6ebf2; border-bottom-color: #263247; }
+html[data-theme='dark'] .topbar__title { color: #e6ebf2; }
+html[data-theme='dark'] .topbar__crumb { color: #98a2b3; }
+html[data-theme='dark'] .topbar__account-text strong { color: #e6ebf2; }
+html[data-theme='dark'] .topbar__account-text small { color: #7fd0a9; }
+html[data-theme='dark'] .topbar__chev,
+html[data-theme='dark'] .topbar__theme,
+html[data-theme='dark'] .topbar__collapse,
+html[data-theme='dark'] .topbar__bell,
+html[data-theme='dark'] .topbar__burger,
+html[data-theme='dark'] .topbar__date {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #e6ebf2;
+}
+html[data-theme='dark'] .topbar__chev:hover,
+html[data-theme='dark'] .topbar__theme:hover,
+html[data-theme='dark'] .topbar__collapse:hover,
+html[data-theme='dark'] .topbar__bell:hover,
+html[data-theme='dark'] .topbar__burger:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+html[data-theme='dark'] .topbar__count { box-shadow: 0 0 0 2px #172132; }
+html[data-theme='dark'] .topbar__dropdown { background: #172132; border-color: #263247; }
+html[data-theme='dark'] .topbar__dropdown a,
+html[data-theme='dark'] .topbar__dropdown button { color: #e6ebf2; }
+html[data-theme='dark'] .topbar__dropdown a:hover,
+html[data-theme='dark'] .topbar__dropdown button:hover { background: #1d2a3e; color: #e6ebf2; }
+html[data-theme='dark'] .topbar__dropdown a[aria-current='page'] { background: #1d2a3e; color: #e6ebf2; }
+html[data-theme='dark'] .notifs { background: #172132; border-color: #263247; }
+html[data-theme='dark'] .notifs__item strong { color: #e6ebf2; }
+html[data-theme='dark'] .notifs__item p,
+html[data-theme='dark'] .notifs__item small,
+html[data-theme='dark'] .notifs__empty { color: #98a2b3; }
+html[data-theme='dark'] .notifs li,
+html[data-theme='dark'] .notifs h3 { border-color: #263247; color: #e6ebf2; }
+html[data-theme='dark'] .notifs li.is-unread { background: rgba(143, 179, 224, 0.1); }
+html[data-theme='dark'] .notifs__mark-all { color: #2dd4bf; }
+html[data-theme='dark'] .notifs__trash { color: #98a2b3; }
+html[data-theme='dark'] .notifs__trash:hover { background: #33161a; color: #f97066; }
+html[data-theme='dark'] .app-footer { background: #0f1622; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+
+/* Bouton rétractable de la sidebar */
+.sidebar__collapse {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  color: #cfd9e8;
+  font-size: 0.85rem;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  transition: background-color 0.12s ease, color 0.12s ease;
+  width: 30px;
+  height: 30px;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.sidebar__collapse:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #5eead4;
+}

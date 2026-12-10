@@ -1,0 +1,74 @@
+node_modules/
+dist/
+coverage/
+*.log
+.env
+.env.local
+backend/.env
+frontend/.env
+database/storage/
+storage/
+.DS_Store
+
+# temporaires projet
+tmp/
+*.tmp
+*.bak
+.env.bak
+# Les modèles (.example) doivent rester versionnés
+
+# captures / vérifications
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+*.pdf
+tmp/*
+images_projet/
+
+# artefacts cjs/js jetables
+*.cjs
+*.mjs
+
+# pdfs de docs projets (non prod)
+*.pdf
+
+# pdfs utiles à conserver (décommenter si besoin)
+# docs/*.pdf
+# *.pdf
+
+# répertoires de travail locaux
+test-final.mjs
+test-final.mjs
+
+# fichiers de scripts temporaires
+shot.tmp.js
+smtp-test.tmp.js
+restore-accents.tmp.js
+restore-dbg.tmp.js
+dbg.tmp.js
+dbg-cols2.tmp.mts
+
+# répertoires de vérification locale
+tmp/
+tmp/**
+
+# macos
+.DS_Store
+
+# Images du projet � publier
+!Images/
+!Images/**/*.jpeg
+!images_projet/
+!images_projet/**/*.jpeg
+
+# Images du projet � publier
+!Images/
+!Images/**/*.jpeg
+!images_projet/
+!images_projet/**/*.jpeg
+
+# Images publiques du frontend (doivent etre deployees)
+!frontend/public/img/
+!frontend/public/img/**

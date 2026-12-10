@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600" role="img" aria-label="Cravate en soie">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f4f7fb"/>
+      <stop offset="1" stop-color="#e3eaf4"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="600" fill="url(#bg)"/>
+  <circle cx="640" cy="120" r="150" fill="#1e3a5f" opacity="0.05"/>
+  <circle cx="120" cy="500" r="110" fill="#1e3a5f" opacity="0.05"/>
+  <g fill="none" stroke="#1e3a5f" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" opacity="0.92">
+
+    <path d="M400 150l58 46-26 58h-64l-26-58z" fill="#ffffff"/>
+    <path d="M368 254h64l34 210-66 92-66-92z" fill="#ffffff"/>
+   </g>
+</svg>

@@ -1,0 +1,7 @@
+{
+  "name": "shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Types et enums partagés frontend/backend (aucun secret, aucune règle métier sensible exécutée côté client)"
+}

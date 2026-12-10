@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600" role="img" aria-label="Casserole inox">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f4f7fb"/>
+      <stop offset="1" stop-color="#e3eaf4"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="600" fill="url(#bg)"/>
+  <circle cx="640" cy="120" r="150" fill="#1e3a5f" opacity="0.05"/>
+  <circle cx="120" cy="500" r="110" fill="#1e3a5f" opacity="0.05"/>
+  <g fill="none" stroke="#1e3a5f" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" opacity="0.92">
+
+    <path d="M200 250h400v130a70 70 0 0 1-70 70H270a70 70 0 0 1-70-70z" fill="#ffffff"/>
+    <path d="M170 250h460"/>
+    <path d="M600 290h70a40 40 0 0 1 0 80h-70"/>
+    <path d="M180 190h440a40 40 0 0 1 0 60H180z" fill="#ffffff"/>
+   </g>
+</svg>

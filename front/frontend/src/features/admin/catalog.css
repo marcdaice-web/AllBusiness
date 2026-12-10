@@ -1,0 +1,98 @@
+/* Administration du catalogue des secteurs — 7.1
+   Tableau de gestion : filtres alignés, actions et lisibilité en mode sombre. */
+
+.catalog-filters {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.catalog-filters .field { margin-bottom: 0; }
+.catalog-filters__search { flex: 1 1 280px; min-width: 240px; }
+.catalog-filters__actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.catalog-filters__actions .btn { min-height: 38px; white-space: nowrap; }
+.catalog-filters__status { flex: 0 0 185px; width: 185px; }
+
+/* Anciennes classes d'arborescence conservées pour les autres usages. */
+.catalog-tree { list-style: none; margin: 0; padding: 0; }
+.catalog-root { list-style: none; margin: 0; padding: 0; }
+.catalog-root + .catalog-root { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--c-border-soft); }
+.catalog-node { display: flex; align-items: flex-start; gap: 12px; padding: 10px 4px; }
+.catalog-node__title { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.catalog-node__desc { display: block; color: var(--c-text-muted); font-size: 0.84rem; margin-top: 4px; }
+.catalog-children { list-style: none; margin: 8px 0 4px 22px; padding: 0; }
+.catalog-children .catalog-node { padding: 7px 4px; }
+.catalog-toggle { margin-left: auto; flex-shrink: 0; }
+.catalog-toggle.btn--sm { padding: 5px 10px; font-size: 0.78rem; }
+
+/* Mode sombre : lignes alternées et textes directement lisibles, sans survol. */
+[data-theme='dark'] .client-app .data-table tbody tr:nth-child(even) { background: transparent; }
+[data-theme='dark'] .client-app .data-table tbody tr:hover { background: var(--cl-surface-2); }
+[data-theme='dark'] .client-app .data-table td,
+[data-theme='dark'] .client-app .data-table th { color: var(--cl-ink); }
+[data-theme='dark'] .client-app .data-table td div { color: var(--cl-ink); }
+
+/* Gestion des sous-secteurs dans la création et la modification d'un secteur. */
+.catalog-subsectors {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--c-border);
+  border-radius: 12px;
+  background: var(--c-surface-muted);
+}
+.catalog-subsectors__title {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--c-text-muted);
+}
+.catalog-sublist { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.catalog-sublist li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border: 1px solid var(--c-border);
+  border-radius: 9px;
+  background: var(--c-surface);
+  font-size: 12.8px;
+}
+.catalog-sublist li > span:first-child { flex: 1; min-width: 120px; font-weight: 600; }
+.catalog-child-actions { display: flex; gap: 5px; flex-wrap: wrap; margin-left: auto; }
+.catalog-remove {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--c-border);
+  background: transparent;
+  color: var(--c-danger);
+  cursor: pointer;
+}
+.catalog-remove:hover { border-color: var(--c-danger); background: var(--c-danger-soft); }
+.catalog-add-child { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
+.catalog-add-child .field { flex: 1 1 200px; margin-bottom: 0; }
+@media (max-width: 640px) {
+  .catalog-add-child .btn { width: 100%; justify-content: center; }
+  .catalog-child-actions { margin-left: 0; width: 100%; }
+}
+
+@media (max-width: 760px) {
+  .catalog-filters { flex-direction: column; align-items: stretch; }
+  .catalog-filters__search,
+  .catalog-filters__status { flex: 1 1 auto; width: 100%; min-width: 0; }
+  .catalog-filters__actions { width: 100%; justify-content: stretch; }
+  .catalog-filters__actions .btn { flex: 1 1 auto; justify-content: center; }
+  .catalog-sublist li { align-items: flex-start; }
+  .catalog-sublist li > span:first-child { min-width: 0; flex-basis: 100%; }
+  .catalog-child-actions { margin-left: 0; width: 100%; justify-content: flex-end; }
+  .catalog-add-child { flex-direction: column; align-items: stretch; }
+  .catalog-add-child .field { flex: 1 1 auto; min-width: 0; }
+  .catalog-add-child .btn { width: 100%; justify-content: center; }
+}
