@@ -18,22 +18,26 @@ Projet_All_Business/          ← racine du dépôt Git ET du service Render
 ## 1. Prérequis indispensable : un seul dépôt Git
 
 Render déploie **un dépôt Git** : `backend/` et `front/` doivent se trouver à sa racine.
-Le dépôt Git actuel est encore dans `front/` (le backend vient d'en sortir) :
-s'il est poussé tel quel, **le backend ne sera pas déployé**.
+Le dépôt historique (`front/.git`, 16 commits) ne contient que le front : c'est lui qui
+produit l'erreur `npm error Missing script: "setup"` au build, car il n'a pas le
+`package.json` de la racine (Render a déployé `master` = ancien commit front-only).
 
-Créer le dépôt à la racine du projet (recommandé, arborescence actuelle conservée) :
+Le dépôt unifié est déjà créé à la racine du projet (commit unique, `backend/src` +
+`front/` + `package.json` + `render.yaml` versionnés). Il ne reste qu'à **pousser ce
+commit sur une branche dédiée**, sans réécrire `master` :
 
 ```bash
 cd Projet_All_Business
-git init
-git add .
-git commit -m "Monorepo backend + front pour déploiement mono-serveur"
-git remote add origin <url-du-depot>
-git push -u origin main
+git status                     # doit être propre
+git push -u origin master:deploy-render
 ```
 
-> `front/.git` (ancien dépôt imbriqué) est alors ignoré par Git ; le supprimer une fois
-> la nouvelle historique poussée : `rm -rf front/.git`.
+Puis, dans Render (ou dans `render.yaml`), mettre **Branch = `deploy-render`** et
+**Root Directory vide**. Le `master` d'origine reste intact (retour arrière immédiat).
+
+> Le répertoire `front/.git` a été déplacé en `.git-front-sauvegarde/` (ignoré par Git).
+> Ne pas le remettre en place : deux racines Git imbriquées cassent le build.
+> Procédure détaillée et tableau des pièges : `MISE_EN_PRODUCTION_RENDER.md`, Partie 1.
 
 ## 2. Base MySQL
 
