@@ -11,6 +11,7 @@
     "build": "npm --prefix front run build",
     "typecheck": "npm --prefix front run typecheck",
     "migrate": "npm --prefix front run migrate",
+    "deploy:render": "node scripts/render-deploy.mjs",
     "start": "npm --prefix backend run start",
     "dev": "npm --prefix front run dev"
   }

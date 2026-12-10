@@ -9,6 +9,8 @@ front/storage/
 backend/storage/
 storage/
 *.log
+# Clé API Render locale (jamais versionnée)
+.render-api-key
 .env
 .env.*
 !.env.example
