@@ -15,7 +15,10 @@ services:
     # L'ancienne branche `deploy-render` n'est plus utilisée.
     branch: master
     buildCommand: npm run setup && npm run build
-    startCommand: npm run migrate && npm run start
+    # La migration est lancée au démarrage ; si la base n'est pas encore disponible,
+    # on continue quand même pour que le service réponde (health = degraded).
+    # À remplacer par `npm run migrate && npm run start` une fois la base MySQL en place.
+    startCommand: npm run migrate; npm run start
     healthCheckPath: /api/v1/health
     autoDeploy: true
 

@@ -128,7 +128,7 @@ rm -rf .git-front-sauvegarde
 
 Service : **New → Web Service**, Root Directory **vide** (racine du dépôt), Runtime **Node**,
 Build Command `npm run setup && npm run build`,
-Start Command `npm run migrate && npm run start`,
+Start Command `npm run migrate; npm run start` (migrate non bloquant pour pouvoir déployer le backend avant la base),
 Health Check Path `/api/v1/health`, disque **5 Go monté sur `/var/data`**.
 
 ### Générer les secrets (avant de remplir l'écran Render)

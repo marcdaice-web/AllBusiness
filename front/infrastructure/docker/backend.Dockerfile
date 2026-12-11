@@ -18,4 +18,4 @@ ENV NODE_ENV=production
 EXPOSE 4000
 
 # Migrations idempotentes puis démarrage de l'API.
-CMD ["sh", "-c", "npm run migrate && npm run start --workspace backend"]
+CMD ["sh", "-c", "npm run migrate --workspace backend; npm run start --workspace backend"]

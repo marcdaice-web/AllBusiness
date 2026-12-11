@@ -61,7 +61,7 @@ Mettre `DB_SSL=true` si l'hébergeur impose TLS (cas de la plupart des offres ma
 | Runtime | Node |
 | Root Directory | *(vide — racine du dépôt)* |
 | Build Command | `npm run setup && npm run build` |
-| Start Command | `npm run migrate && npm run start` |
+| Start Command | `npm run migrate; npm run start` (migrate non bloquant — base déployée plus tard) |
 | Health Check Path | `/api/v1/health` |
 | Disk | montage `/var/data`, 5 Go (stockage des justificatifs) |
 
