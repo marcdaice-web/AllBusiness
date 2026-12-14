@@ -8,11 +8,10 @@ export const pool: Pool = mysql.createPool({
   password: env.DB_PASSWORD,
   database: dbName,
   // Les bases MySQL managées (Aiven, PlanetScale, Railway…) exigent souvent TLS.
-  // Sans TLS, MySQL 8 (caching_sha2_password) exige la clé publique RSA du
-  // serveur, d'où allowPublicKeyRetrieval — sinon la connexion est refusée.
-  ...(env.DB_SSL === 'true'
-    ? { ssl: { rejectUnauthorized: false } }
-    : { allowPublicKeyRetrieval: true }),
+  // Sans TLS, mysql2 gère seul caching_sha2_password : il demande la clé publique
+  // RSA au serveur. L'option `allowPublicKeyRetrieval` n'existe pas dans mysql2
+  // (elle vient du paquet `mysql`) et provoquait l'avertissement de configuration.
+  ...(env.DB_SSL === 'true' ? { ssl: { rejectUnauthorized: false } } : {}),
   waitForConnections: true,
   connectionLimit: 10,
   // Montants en BIGINT : on reçoit toujours les nombres en JS number (FCFA < 2^53).

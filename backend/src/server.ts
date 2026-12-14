@@ -4,8 +4,18 @@ import { pool } from './config/database.js';
 import { logger } from './common/utils/logger.js';
 
 async function main(): Promise<void> {
-  // Contrôle de démarrage : échec si la base est injoignable (état explicite).
-  await pool.query('SELECT 1');
+  // La base peut être momentanément indisponible (démarrage MySQL local, réveil
+  // d'une base managée). On démarre quand même le serveur : /api/v1/health
+  // expose l'état réel (« degraded »). Sans cela, le backend quittait et Vite
+  // affichait des erreurs de proxy pour toutes les routes /api.
+  try {
+    await pool.query('SELECT 1');
+  } catch (err) {
+    logger.warn('server.database-unavailable', {
+      message: err instanceof Error ? err.message : String(err),
+      hint: 'Le serveur démarre en mode dégradé ; les routes API répondront 503 jusqu\'à la reconnexion.',
+    });
+  }
 
   const app = createApp();
   const server = app.listen(env.PORT, () => {

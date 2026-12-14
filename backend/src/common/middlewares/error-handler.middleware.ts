@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { AppError } from '../errors/app-error.js';
 import { logger } from '../utils/logger.js';
 import { audit } from '../utils/audit.js';
+import { recordServerError } from '../utils/error-buffer.js';
 import { clientIp } from './context.js';
 
 export function notFound(req: Request, res: Response): void {
@@ -48,9 +49,18 @@ export function errorHandler(
   }
 
   if (status >= 500) {
+    const message = err instanceof Error ? err.message : String(err);
+    const dbCode = err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code ?? '') : '';
     logger.error('unhandled-error', {
       route: `${req.method} ${req.path}`,
-      message: err instanceof Error ? err.message : String(err),
+      message,
+      requestId: req.requestId,
+    });
+    recordServerError({
+      at: new Date().toISOString(),
+      route: `${req.method} ${req.path}`,
+      code: dbCode || null,
+      message,
       requestId: req.requestId,
     });
   }

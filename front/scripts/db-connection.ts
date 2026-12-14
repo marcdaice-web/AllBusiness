@@ -1,11 +1,9 @@
 // Options de connexion MySQL communes aux scripts (migrate, seed, backup).
 //
-// MySQL 8 authentifie par défaut en caching_sha2_password : sur une connexion
-// sans TLS, le client doit récupérer la clé publique RSA du serveur, sinon la
-// connexion échoue avec :
-//   « Server requested authentication using caching_sha2_password, which needs
-//     the server's RSA public key […] »
-// C'est exactement ce qui faisait échouer `npm run migrate` au démarrage Render.
+// MySQL 8 authentifie par défaut en caching_sha2_password. mysql2 récupère lui-même
+// la clé publique RSA du serveur quand la connexion n'est pas chiffrée : aucune
+// option supplémentaire n'est nécessaire (`allowPublicKeyRetrieval` appartient au
+// paquet `mysql`, pas à mysql2, et déclenchait un avertissement de configuration).
 import type { ConnectionOptions } from 'mysql2';
 
 /** TLS activé si DB_SSL=true (recommandé pour une base managée). */
@@ -19,11 +17,8 @@ export function dbConnectionOptions(overrides: ConnectionOptions = {}): Connecti
     port: Number(process.env.DB_PORT || 3306),
     user: process.env.DB_USER || 'root',
     password: process.env.DB_PASSWORD ?? '',
-    ...(dbSslEnabled()
-      ? // Base managée : TLS, sans vérification de chaîne (certificats internes).
-        { ssl: { rejectUnauthorized: false } }
-      : // Pas de TLS : autoriser la récupération de la clé publique RSA (MySQL 8).
-        { allowPublicKeyRetrieval: true }),
+    // Base managée : TLS, sans vérification de chaîne (certificats internes).
+    ...(dbSslEnabled() ? { ssl: { rejectUnauthorized: false } } : {}),
     ...overrides,
   };
 }

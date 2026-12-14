@@ -15,6 +15,7 @@ import { moveToTrash, purgeExpiredTrash, restoreTrashRow } from '../../common/ut
 import { toCamel } from '../../common/utils/normalize.js';
 import { notify, notifyRoles } from '../../common/utils/notifications.js';
 import { renderTablePdf, type ExportTable } from '../exports/exports.render.js';
+import { recentServerErrors } from '../../common/utils/error-buffer.js';
 
 export const adminRouter = Router();
 
@@ -798,4 +799,41 @@ adminRouter.get(
 
 // Suivi réel des connexions et messages aux utilisateurs inactifs.
 import { trackingRouter } from './admin.tracking.routes.js';
+/* ------------------------------------------------------------------------- *
+ * DIAGNOSTIC TEMPORAIRE (administrateur principal uniquement)
+ * Permet de comparer le schéma réel de la production avec le code, et de lire
+ * la dernière erreur serveur. À retirer une fois le diagnostic terminé.
+ * ------------------------------------------------------------------------- */
+adminRouter.get('/diagnostics', async (req, res) => {
+  if (!req.auth?.roles?.has('admin')) throw AppError.forbidden('Réservé à l\'administrateur principal');
+  const safe = async (fn: () => Promise<unknown>) => {
+    try {
+      return await fn();
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  };
+  const [tables, version, rolesIn, rolesEq, migrations, errors] = await Promise.all([
+    safe(() =>
+      query<Record<string, unknown>[]>(
+        "SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() ORDER BY table_name",
+      ),
+    ),
+    safe(() => queryOne<Record<string, unknown>>('SELECT DATABASE() AS db, VERSION() AS version, @@sql_mode AS sqlMode')),
+    safe(() => query<Record<string, unknown>>('SELECT code, is_internal FROM roles WHERE code IN (?)', [['admin', 'agent_call', 'finance_validator', 'ops_manager']])),
+    safe(() => query<Record<string, unknown>>('SELECT code, is_internal FROM roles WHERE code = ?', ['admin'])),
+    safe(() => query<Record<string, unknown>>('SELECT name FROM schema_migrations ORDER BY name DESC LIMIT 8')),
+    Promise.resolve(recentServerErrors()),
+  ]);
+  const userCols = await safe(() =>
+    query<Record<string, unknown>[]>(
+      "SELECT column_name, column_type, is_nullable, column_default FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'users' ORDER BY ordinal_position",
+    ),
+  );
+  const triggers = await safe(() =>
+    query<Record<string, unknown>[]>('SHOW TRIGGERS'),
+  );
+  ok(res, { version, tables, userCols, triggers, rolesIn, rolesEq, migrations, errors });
+});
+
 adminRouter.use('/tracking', trackingRouter);
