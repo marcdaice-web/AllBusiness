@@ -322,6 +322,7 @@ export function RegisterPage() {
     }
     if (isCompany && fonction.trim().length < 2) next.fonction = 'La fonction dans l\u2019entreprise est obligatoire';
     if (nationality.trim().length < 2) next.nationality = 'La nationalité est obligatoire';
+    else if (nationality.trim().toLowerCase() !== 'congolaise') next.nationality = 'La nationalité doit être Congolaise';
     if (isProvider && !profilePhoto) next.photo = 'La photo de profil est obligatoire';
     setErrors(next);
     return Object.keys(next).length === 0;
@@ -752,28 +753,9 @@ export function RegisterPage() {
           <div className="identity-pane">
             <h1>Créer un compte</h1>
 
-            {/* Pays : SÉLECTIONNÉ DANS L'ÉTAPE 1 pour tous les profils — il pilote le
-                format du téléphone (indicatif, nombre de chiffres, préfixes) et la
-                nationalité automatique. */}
-            <label className="field">
-              <span>Pays *</span>
-              <select
-                name="country"
-                value={country}
-                onChange={(e) => {
-                  const newCountry = e.target.value;
-                  setCountry(newCountry);
-                  setCountryTouched(true);
-                  // Nationalité recalculée automatiquement à partir du nouveau pays.
-                  setNationalityTouched(false);
-                  setNationality(nationalityFor(newCountry));
-                  // La ville dépend du pays : toute ville hors du nouveau pays est effacée.
-                  if (!(citiesFor(newCountry)).includes(city)) setCity('');
-                }}
-              >
-                {COUNTRIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-              </select>
-            </label>
+            {/* Pays : champ supprimé de l'interface — la plateforme est limitée au Congo,
+                la nationalité est donc congolaise et le téléphone suit le format congolais. */}
+            <input type="hidden" name="country" value={country} />
 
             {/* Nom avant prénom (29/10), normalisation à la saisie. */}
             <div className="auth-row">

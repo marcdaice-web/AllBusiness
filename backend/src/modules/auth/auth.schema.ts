@@ -121,6 +121,15 @@ export const registerSchema = z
       || DEFAULT_COUNTRY.value;
     const rule = getCountry(countryValue);
 
+    const nationality = typeof details.nationality === 'string' ? details.nationality.trim() : '';
+    if (nationality && nationality.toLowerCase() !== 'congolaise') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['profileDetails', 'nationality'],
+        message: 'La nationalité doit être Congolaise',
+      });
+    }
+
     if (v.phone !== undefined && v.phone !== null && String(v.phone).trim() !== '') {
       const message = phoneErrorFor(String(v.phone), rule.value);
       if (message) {

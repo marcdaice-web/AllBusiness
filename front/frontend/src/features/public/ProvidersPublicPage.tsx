@@ -54,7 +54,10 @@ export function ProvidersPublicPage() {
 
   /* Villes réellement présentes dans l'annuaire + grandes villes du Congo. */
   const cities = useMemo(() => {
-    const set = new Set<string>(['Brazzaville', 'Pointe-Noire', 'Dolisie']);
+    const set = new Set<string>([
+      'Brazzaville', 'Pointe-Noire', 'Dolisie', 'Nkayi', 'Owando', 'Madingou', 'Gamboma',
+      'Impfondo', 'Sibiti', 'Kinkala', 'Oyo', 'Mossendjo', 'Ouesso', 'Loango',
+    ]);
     providerList.forEach((provider) => { if (provider.city) set.add(provider.city); });
     return [...set];
   }, [providerList]);

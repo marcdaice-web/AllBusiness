@@ -237,7 +237,10 @@ export function ClientProvidersPage() {
         </label>
         <label className="cp-field">
           <span>Ville</span>
-          <input className="cp-input" value={draft.city} onChange={(e) => setDraft({ ...draft, city: e.target.value })} placeholder="Brazzaville" />
+          <select className="cp-select" value={draft.city} onChange={(e) => setDraft({ ...draft, city: e.target.value })}>
+            <option value="">Toutes les villes</option>
+            {['Brazzaville', 'Pointe-Noire', 'Dolisie', 'Nkayi', 'Owando', 'Madingou', 'Gamboma', 'Impfondo', 'Sibiti', 'Kinkala', 'Oyo', 'Mossendjo', 'Ouesso', 'Loango'].map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
         </label>
         <label className="cp-field">
           <span>Quartier</span>
