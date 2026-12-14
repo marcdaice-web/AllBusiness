@@ -194,6 +194,13 @@ export async function login(
     await repo.recordLoginAttempt(input.identifier, meta.ip ?? null, false);
     throw AppError.forbidden('Compte suspendu — contactez ALL BUSINESS');
   }
+  // Un compte supprimé (corbeille) ne doit plus ouvrir de session : sans ce
+  // contrôle, le mot de passe restait valable et l'utilisateur recevait un jeton
+  // sans aucun rôle (interface vide) au lieu d'un refus explicite.
+  if (user.status === 'deleted') {
+    await repo.recordLoginAttempt(input.identifier, meta.ip ?? null, false);
+    throw AppError.forbidden('Compte supprimé — contactez ALL BUSINESS');
+  }
 
   const refresh = newRefreshToken();
   const rp = await repo.rolesAndPermissions(user.id);

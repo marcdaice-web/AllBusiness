@@ -9,7 +9,7 @@ services:
   - type: web
     name: all-business
     runtime: node
-    plan: starter
+    plan: free
     region: frankfurt
     # Branche déployée : `master` (dépôt unifié backend/ + front/ à la racine).
     # L'ancienne branche `deploy-render` n'est plus utilisée.
@@ -22,12 +22,8 @@ services:
     healthCheckPath: /api/v1/health
     autoDeploy: true
 
-    # Stockage privé des justificatifs (KYC, preuves, avatars). Un disque est
-    # indispensable : sans lui, les fichiers sont perdus à chaque déploiement.
-    disk:
-      name: all-business-storage
-      mountPath: /var/data
-      sizeGB: 5
+    # Plan gratuit Render : pas de disque persistant. Le stockage est local et sera
+    # perdu à chaque redéploiement (acceptable pour un déploiement gratuit).
 
     envVars:
       - key: NODE_ENV
@@ -65,7 +61,7 @@ services:
 
       # Stockage persistant (disque monté ci-dessus).
       - key: STORAGE_DIR
-        value: /var/data/storage
+        value: ./storage
 
       # Règles métier par défaut.
       - key: DEFAULT_COMMISSION_RATE_PCT
